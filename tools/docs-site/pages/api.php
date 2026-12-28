@@ -40,7 +40,7 @@ TXT, 'bash') ?>
 <?= code(<<<'TXT'
 {
   "data": {
-    "database": { "name": "shop", "access": "listed", "networks": [ … ], … },
+    "database": { "name": "shop", "access": "list", "networks": [ … ], … },
     "user": { "name": "shop_app", "require_tls": true, … },
     "env": {
       "DB_CONNECTION": "mariadb",
