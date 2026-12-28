@@ -1,0 +1,613 @@
+#!/usr/bin/env python3
+#
+# mario-tune — fits MariaDB, and the swap, to the server it runs on.
+#
+# Runs as root, as `mario tune …`: from the installer, from the panel (Monitor → Performance), after
+# every update, at boot and every two minutes from mario-tune.timer.
+#
+#   mario tune status            what this server has, what was chosen for it and what runs now, as JSON
+#   mario tune apply [--restart] work it out again and use it; what MariaDB can change while it runs
+#                                changes at once, --restart restarts it when something needs that
+#   mario tune set KEY=VALUE…    profile=fast|safe  memory=auto|PERCENT  connections=auto|NUMBER
+#                                swap=auto|off|GIGABYTES  auto=on|off       (then apply)
+#   mario tune configure         set, with {"profile": "…", …} on standard input: for the panel
+#   mario tune restart           restart MariaDB when no copy or restore is running: for the panel
+#   mario tune watch             what the timer runs: swap that grows and shrinks, a resized server
+#
+# What it writes: /etc/mysql/mariadb.conf.d/90-mario-tuning.cnf, /etc/sysctl.d/60-mario.conf, a
+# drop-in of mariadb.service, and swap files in /var/lib/mario-swap. Settings of your own go in a file
+# that sorts after it, such as /etc/mysql/mariadb.conf.d/99-local.cnf: they win, and are not touched.
+#
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+from datetime import datetime, timezone
+
+CONF = '/etc/mario/tune.json'
+STATE = '/var/lib/mario-tune/state.json'
+CNF = '/etc/mysql/mariadb.conf.d/90-mario-tuning.cnf'
+SYSCTL = '/etc/sysctl.d/60-mario.conf'
+DROPIN = '/etc/systemd/system/mariadb.service.d/mario.conf'
+SWAP_DIR = '/var/lib/mario-swap'
+# Ubuntu 26.04 keeps the data in the first one; a server that came from an older release, in the second.
+DATA_DIRS = ('/var/lib/mariadb', '/var/lib/mysql')
+
+KB, MB, GB = 1024, 1024 ** 2, 1024 ** 3
+DEFAULTS = {'auto': True, 'profile': 'fast', 'memory': 'auto', 'connections': 'auto', 'swap': 'auto'}
+# MariaDB reads these only when it starts.
+AT_START = {'innodb_buffer_pool_size_max', 'innodb_log_buffer_size', 'aria_pagecache_buffer_size', 'back_log'}
+
+
+# --------------------------------------------------------------- the numbers --
+# Pure functions: the same server and the same choices always give the same answer (tests/test_tune.py).
+
+def clamp(low, value, high):
+    return max(low, min(high, value))
+
+
+def rounded(value, step):
+    return int(value // step * step)
+
+
+def plan(server, choices=None):
+    """The settings of MariaDB for a server: {'ram', 'cpus', 'disk' ('nvme', 'ssd', 'hdd'), 'disk_free'}.
+
+    Everything here shares the server with the panel, Caddy and the system, which get their part
+    first; then the connections; what is left is the buffer pool, where the data is kept in memory.
+    """
+    choices = {**DEFAULTS, **(choices or {})}
+    ram, cpus, disk = server['ram'], max(1, server['cpus']), server.get('disk', 'ssd')
+    free = server.get('disk_free', 20 * GB)
+
+    if choices['connections'] == 'auto':
+        connections = rounded(clamp(60, 45 * ram / GB + 20, 1000), 10)
+    else:
+        connections = clamp(20, int(choices['connections']), 10000)
+
+    # The system, PHP and Caddy; copies and restores compress on the side.
+    others = clamp(320 * MB, 256 * MB + ram * 0.08, 3 * GB)
+    # A connection asks for little until it sorts or joins, and few do at the same moment.
+    sort = 1 * MB if ram < 4 * GB else 2 * MB
+    join = 256 * KB if ram < 4 * GB else 1 * MB
+    sessions = connections * 512 * KB + connections * 0.2 * (sort + join + 2 * MB)
+
+    if choices['memory'] == 'auto':
+        most = 0.40 if ram < 1.5 * GB else 0.50 if ram < 3 * GB else 0.60 if ram < 6 * GB else 0.68 if ram < 24 * GB else 0.75
+        pool = clamp(128 * MB, ram - others - sessions, ram * most)
+    else:
+        pool = clamp(64 * MB, ram * clamp(5, int(choices['memory']), 90) / 100, ram * 0.9)
+    pool = max(64 * MB, rounded(pool, 16 * MB))
+
+    temporary = rounded(clamp(16 * MB, ram / 64, 256 * MB), 16 * MB)
+    # In large steps: it should not follow every change of the free disk.
+    log = max([size for size in (96 * MB, 256 * MB, 512 * MB, 1 * GB, 2 * GB, 4 * GB, 8 * GB) if size <= min(pool / 2.5, max(free, 0) / 15)], default=96 * MB)
+    threads = clamp(4, cpus, 16)
+    fast_disk = {'nvme': (2000, 10000), 'ssd': (1000, 4000), 'hdd': (200, 400)}[disk]
+
+    return {
+        'innodb_buffer_pool_size': pool,
+        # Room to grow while it runs, when the choice or the server changes.
+        'innodb_buffer_pool_size_max': max(pool, rounded(ram * 0.9, 16 * MB)),
+        # Short of memory, the kernel says so, and MariaDB gives some back down to here instead of being killed.
+        'innodb_buffer_pool_size_auto_min': rounded(pool * 0.6, 16 * MB),
+        'innodb_log_file_size': log,
+        'innodb_log_buffer_size': 16 * MB if ram < 4 * GB else 64 * MB,
+        'innodb_flush_log_at_trx_commit': 1 if choices['profile'] == 'safe' else 2,
+        'innodb_io_capacity': fast_disk[0],
+        'innodb_io_capacity_max': fast_disk[1],
+        'innodb_flush_neighbors': 1 if disk == 'hdd' else 0,
+        'innodb_read_io_threads': threads,
+        'innodb_write_io_threads': threads,
+        'innodb_purge_threads': clamp(2, cpus, 8),
+        'max_connections': connections,
+        'back_log': clamp(128, connections, 1024),
+        'thread_cache_size': clamp(32, connections // 2, 256),
+        'table_open_cache': clamp(2000, connections * 12, 12000),
+        'table_definition_cache': clamp(1400, connections * 8, 8000),
+        'tmp_table_size': temporary,
+        'max_heap_table_size': temporary,
+        'sort_buffer_size': sort,
+        'join_buffer_size': join,
+        'key_buffer_size': 8 * MB,
+        'aria_pagecache_buffer_size': rounded(clamp(32 * MB, ram / 48, 512 * MB), 8 * MB),
+        'query_cache_size': 0,
+    }
+
+
+def system(server):
+    """The settings of the kernel."""
+    ram = server['ram']
+    return {
+        # Swap is for pages nobody uses, not for the buffer pool.
+        'vm.swappiness': 10,
+        # Write to disk little and often: no long stops when a copy or a restore fills the cache.
+        'vm.dirty_background_bytes': int(clamp(32 * MB, ram / 50, 256 * MB)),
+        'vm.dirty_bytes': int(clamp(128 * MB, ram / 12, 1 * GB)),
+        'vm.vfs_cache_pressure': 80,
+        # Many applications connect at the same moment, and some leave without a word.
+        'net.core.somaxconn': 4096,
+        'net.ipv4.tcp_max_syn_backlog': 4096,
+        'net.ipv4.tcp_keepalive_time': 300,
+        'net.ipv4.tcp_keepalive_intvl': 30,
+        'net.ipv4.tcp_keepalive_probes': 5,
+        'fs.aio-max-nr': 1048576,
+    }
+
+
+def swap_base(server, choices=None):
+    """How much swap a server starts with, in bytes."""
+    choice = {**DEFAULTS, **(choices or {})}['swap']
+    if choice == 'off' or server.get('container'):
+        return 0
+    if choice != 'auto':
+        return int(float(choice) * GB)
+    ram = server['ram']
+    wanted = 2 * GB if ram <= 2 * GB else clamp(2 * GB, ram, 4 * GB)
+    # Never at the expense of the data: a tenth of what is free.
+    return rounded(min(wanted, server.get('disk_free', 0) / 10), 256 * MB)
+
+
+def swap_step(server, swap, choices=None, now=0):
+    """Whether the swap should 'grow', 'shrink' or stay (None), looking at how much is in use.
+
+    swap: {'total', 'used', 'files': [sizes of Mario's own, the base first], 'calm_since': when it
+    was first seen quiet, or None}.
+    """
+    choices = {**DEFAULTS, **(choices or {})}
+    if choices['swap'] != 'auto' or server.get('container'):
+        return None
+    used, total, files = swap['used'], swap['total'], swap['files']
+    size = swap_chunk(server)
+    if total > 0 and used > total * 0.75:
+        room = total + size <= max(2 * server['ram'], 4 * GB) and total < 32 * GB
+        return 'grow' if room and server['disk_free'] - size > max(2 * GB, server.get('disk_total', 0) * 0.1) else None
+    if len(files) > 1 and swap.get('calm_since') is not None and now - swap['calm_since'] >= 1800:
+        # What is in the last file goes back to memory, so there has to be room for it.
+        return 'shrink' if server['available'] > files[-1] * 1.5 or server['available'] > used * 1.5 else None
+    return None
+
+
+def swap_calm(swap):
+    """Without the file added last, the swap would still be mostly empty."""
+    return len(swap['files']) > 1 and swap['used'] < (swap['total'] - swap['files'][-1]) * 0.4
+
+
+def swap_chunk(server):
+    return int(clamp(512 * MB, rounded(server['ram'] / 2, 512 * MB), 4 * GB))
+
+
+def for_file(settings):
+    """The settings as lines of a configuration file, sizes in the largest unit that fits."""
+    def text(name, value):
+        if ('size' in name or 'buffer' in name) and value and name not in ('thread_cache_size',):
+            for unit, letter in ((GB, 'G'), (MB, 'M'), (KB, 'K')):
+                if value % unit == 0:
+                    return f'{value // unit}{letter}'
+        return str(value)
+    return ''.join(f'{name} = {text(name, value)}\n' for name, value in settings.items())
+
+
+def choose(choices, changes):
+    """The choices after some changes, or ValueError saying what is wrong with them."""
+    after = dict(choices)
+    for key, value in changes.items():
+        value = str(value).strip().lower()
+        if key == 'auto':
+            if value not in ('on', 'off', 'true', 'false', '1', '0'):
+                raise ValueError('auto is on or off')
+            after['auto'] = value in ('on', 'true', '1')
+        elif key == 'profile':
+            if value not in ('fast', 'safe'):
+                raise ValueError('profile is fast or safe')
+            after['profile'] = value
+        elif key in ('memory', 'connections'):
+            low, high = (5, 90) if key == 'memory' else (20, 10000)
+            if value in ('', 'auto', 'none'):
+                after[key] = 'auto'
+            elif value.isdigit() and low <= int(value) <= high:
+                after[key] = int(value)
+            else:
+                raise ValueError(f'{key} is auto or a number from {low} to {high}')
+        elif key == 'swap':
+            if value in ('', 'auto', 'none', 'off'):
+                after['swap'] = 'off' if value == 'off' else 'auto'
+            else:
+                try:
+                    size = float(value)
+                except ValueError:
+                    size = 0
+                if not 0.25 <= size <= 64:
+                    raise ValueError('swap is auto, off, or gigabytes from 0.25 to 64')
+                after['swap'] = size
+        else:
+            raise ValueError(f'unknown setting: {key}')
+    return after
+
+
+# ---------------------------------------------------------------- this server --
+
+def run(*command, check=False, **options):
+    try:
+        return subprocess.run(command, check=check, capture_output=True, text=True, **options)
+    except FileNotFoundError:  # as a shell would say it
+        return subprocess.CompletedProcess(command, 127, '', f'{command[0]}: not found')
+
+
+def read(path, default=''):
+    try:
+        with open(path) as file:
+            return file.read()
+    except OSError:
+        return default
+
+
+def write(path, text, mode=0o644):
+    """Replace a file at once; True when it changed."""
+    if read(path, None) == text:
+        return False
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    handle, temporary = tempfile.mkstemp(dir=os.path.dirname(path), prefix='.mario.')
+    with os.fdopen(handle, 'w') as file:
+        file.write(text)
+    os.chmod(temporary, mode)
+    os.replace(temporary, path)
+    return True
+
+
+def load(path):
+    try:
+        found = json.loads(read(path, '{}') or '{}')
+        return found if isinstance(found, dict) else {}
+    except ValueError:
+        return {}
+
+
+def meminfo():
+    lines = (line.split() for line in read('/proc/meminfo').splitlines())
+    return {parts[0].rstrip(':'): int(parts[1]) * KB for parts in lines if len(parts) > 1 and parts[1].isdigit()}
+
+
+def in_container():
+    return run('systemd-detect-virt', '--container', '--quiet').returncode == 0
+
+
+def disk_kind(path):
+    """'nvme', 'ssd' or 'hdd' for the disk a directory is on; what cannot be told counts as an SSD."""
+    source = run('findmnt', '-no', 'SOURCE', '-T', path).stdout.split('[')[0].strip()
+    rows = [line.split() for line in run('lsblk', '-sno', 'NAME,TYPE,ROTA', '--raw', source).stdout.splitlines()] if source.startswith('/dev/') else []
+    disks = [row for row in rows if len(row) == 3 and row[1] == 'disk']
+    if disks and all(row[0].startswith('nvme') for row in disks):
+        return 'nvme'
+    # Virtual disks often say they rotate: on those only the kernel's word for a real disk counts.
+    if disks and all(row[2] == '1' and row[0].startswith('sd') for row in disks) and run('systemd-detect-virt', '--vm', '--quiet').returncode != 0:
+        return 'hdd'
+    return 'ssd'
+
+
+def data_dir():
+    rows = sql('SELECT @@datadir')
+    return rows[0][0] if rows else next((path for path in DATA_DIRS if os.path.isdir(path)), '/')
+
+
+def data_bytes(path):
+    total = 0
+    for folder, _, files in os.walk(path):
+        for name in files:
+            if name.endswith(('.ibd', '.MAD', '.MAI', '.MYD', '.MYI')) or name.startswith('ibdata'):
+                try:
+                    total += os.path.getsize(os.path.join(folder, name))
+                except OSError:
+                    pass
+    return total
+
+
+def cgroup_limit():
+    """The memory a container may use, when it is less than what the machine has."""
+    value = read('/sys/fs/cgroup/memory.max').strip()
+    return int(value) if value.isdigit() else None
+
+
+def this_server():
+    memory = meminfo()
+    path = data_dir()
+    disk = shutil.disk_usage(path)
+    ram = min(memory['MemTotal'], cgroup_limit() or memory['MemTotal'])
+    return {
+        'ram': ram, 'available': memory.get('MemAvailable', 0), 'cpus': len(os.sched_getaffinity(0)),
+        'disk': disk_kind(path), 'disk_free': disk.free, 'disk_total': disk.total, 'data': data_bytes(path), 'container': in_container(),
+    }
+
+
+# ------------------------------------------------------------------- MariaDB --
+
+def sql(statement):
+    """The rows of a statement, as root over the socket; None when MariaDB does not answer or refuses."""
+    done = run('mariadb', '--no-defaults', '--protocol=socket', '--skip-ssl', '-u', 'root', '-N', '-B', '-e', statement)
+    return [line.split('\t') for line in done.stdout.splitlines()] if done.returncode == 0 else None
+
+
+def running(names):
+    rows = sql('SHOW GLOBAL VARIABLES WHERE Variable_name IN (%s)' % ', '.join(f"'{name}'" for name in names))
+    return None if rows is None else {name: int(value) if value.lstrip('-').isdigit() else value for name, value in rows}
+
+
+def supported(settings):
+    """Leave out what this version of MariaDB does not know: an unknown setting would keep it from starting."""
+    known = running(settings)
+    return settings if not known else {name: value for name, value in settings.items() if name in known}
+
+
+def close_enough(wanted, now):
+    # MariaDB rounds some sizes to its own steps.
+    return now == wanted or (isinstance(now, int) and wanted > MB and abs(now - wanted) <= max(wanted * 0.02, 8 * MB))
+
+
+def apply_live(settings, before):
+    """Change what can change while MariaDB runs. `before`: what was applied last time."""
+    now = running(settings)
+    if now is None:
+        return
+    for name, value in settings.items():
+        if name in AT_START or name not in now or close_enough(value, now[name]):
+            continue
+        # The panel may have set a limit of its own meanwhile (Monitor → Limits): that one stays.
+        if name == 'max_connections' and name in before and now[name] != before[name]:
+            continue
+        if sql(f'SET GLOBAL {name} = {value}') is None:
+            say(f'{name} could not be changed while MariaDB runs: it takes a restart')
+
+
+def needs_restart(settings):
+    now = running(settings)
+    if now is None:
+        return []
+    return [name for name in settings if name in AT_START and name in now and not close_enough(settings[name], now[name])
+            # A smaller ceiling than the one it started with changes nothing until the server shrinks.
+            and not (name == 'innodb_buffer_pool_size_max' and now[name] >= settings['innodb_buffer_pool_size'])]
+
+
+# ---------------------------------------------------------------------- swap --
+
+def swap_now(state):
+    memory = meminfo()
+    files = sorted(name for name in os.listdir(SWAP_DIR) if name.startswith('swap.')) if os.path.isdir(SWAP_DIR) else []
+    return {
+        'total': memory.get('SwapTotal', 0), 'used': memory.get('SwapTotal', 0) - memory.get('SwapFree', 0),
+        'names': files, 'files': [os.path.getsize(os.path.join(SWAP_DIR, name)) for name in files], 'calm_since': state.get('swap', {}).get('calm_since'),
+    }
+
+
+def active_swaps():
+    return [line.split()[0] for line in read('/proc/swaps').splitlines()[1:]]
+
+
+def add_swap(size):
+    """A new swap file; what went wrong as text, or None."""
+    os.makedirs(SWAP_DIR, exist_ok=True)
+    os.chmod(SWAP_DIR, 0o700)
+    number = 0
+    while os.path.exists(path := os.path.join(SWAP_DIR, f'swap.{number}')):
+        number += 1
+    # Blocks that are really written: a file with holes cannot be swapped to.
+    made = run('fallocate', '-l', str(size), path) if run('findmnt', '-no', 'FSTYPE', '-T', SWAP_DIR).stdout.strip() in ('ext4', 'xfs') \
+        else run('dd', 'if=/dev/zero', f'of={path}', 'bs=1M', f'count={size // MB}')
+    if made.returncode == 0:
+        os.chmod(path, 0o600)
+        made = run('mkswap', path)
+    if made.returncode == 0:
+        made = run('swapon', path)
+    if made.returncode != 0:
+        if os.path.exists(path):
+            os.unlink(path)
+        return (made.stderr.strip().splitlines() or ['it could not be made'])[-1]
+    say(f'swap: {size // MB} MB more, in {path}')
+    return None
+
+
+def drop_swap(name):
+    path = os.path.join(SWAP_DIR, name)
+    if path in active_swaps() and run('swapoff', path).returncode != 0:
+        return False
+    os.unlink(path)
+    say(f'swap: {path} is not needed any more')
+    return True
+
+
+def start_swap(server):
+    """After a boot: the files of last time, and compressed swap in memory in front of them."""
+    if server['container']:
+        return
+    active = active_swaps()
+    for name in swap_now({})['names']:
+        path = os.path.join(SWAP_DIR, name)
+        if path not in active and run('swapon', path).returncode != 0:
+            os.unlink(path)
+    if meminfo().get('SwapTotal', 0) > 0 and server['ram'] <= 16 * GB:
+        for name, value in (('enabled', 'Y'), ('max_pool_percent', '20')):
+            try:
+                with open(f'/sys/module/zswap/parameters/{name}', 'w') as file:
+                    file.write(value)
+            except OSError:
+                pass  # this kernel has none
+
+
+def settle_swap(server, choices, state):
+    """The base there should be, once; None, or why there is none."""
+    if server['container']:
+        return 'A container uses the swap of its host.'
+    swap = swap_now(state)
+    base = swap_base(server, choices)
+    if choices['swap'] == 'off':
+        for name in reversed(swap['names']):
+            drop_swap(name)
+        return None
+    foreign = swap['total'] - sum(swap['files'])
+    if not swap['files'] and foreign < base * 0.9 and base >= 256 * MB:
+        return add_swap(rounded(base - max(0, foreign), 64 * MB))
+    if choices['swap'] != 'auto' and sum(swap['files']) != base:
+        for name in reversed(swap['names']):
+            if not drop_swap(name):
+                return 'The swap in use does not fit in memory: it keeps its size for now.'
+        return add_swap(base)
+    return None if swap['total'] > 0 or base >= 256 * MB else 'There is too little free disk for swap.'
+
+
+# ------------------------------------------------------------------ commands --
+
+def say(text):
+    print(f'[{datetime.now():%F %T}] {text}', file=sys.stderr, flush=True)
+
+
+def stamp():
+    return datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
+
+
+def save(state):
+    os.makedirs(os.path.dirname(STATE), exist_ok=True)
+    os.chmod(os.path.dirname(STATE), 0o755)
+    write(STATE, json.dumps(state, indent=1) + '\n')
+
+
+def picture(server, choices, state, settings=None):
+    """The state file: what the panel shows."""
+    settings = settings if settings is not None else state.get('settings', {})
+    now = running(settings) if settings else {}
+    swap = swap_now(state)
+    pressure = read('/proc/pressure/memory').split('avg300=')
+    return {
+        **state, 'server': server, 'choices': choices, 'settings': settings, 'running': now or {}, 'answers': now is not None,
+        'restart_needed': needs_restart(settings) if settings else [],
+        'swap': {'total': swap['total'], 'used': swap['used'], 'files': swap['files'], 'calm_since': swap['calm_since'], 'note': state.get('swap', {}).get('note')},
+        'memory_pressure': float(pressure[1].split()[0]) if len(pressure) > 1 else None, 'checked_at': stamp(),
+    }
+
+
+def apply(restart=False):
+    state, choices = load(STATE), {**DEFAULTS, **load(CONF)}
+    server = this_server()
+    start_swap(server)
+    note = settle_swap(server, choices, state)
+    start_swap(server)
+    state['swap'] = {**state.get('swap', {}), 'note': note}
+    settings = supported(plan(server, choices))
+
+    write(CNF, '# Written by Mario for this server (mario tune): it is overwritten. Settings of your own go in\n'
+               '# a file after this one, such as 99-local.cnf.\n'
+               f"# {server['ram'] / GB:.1f} GB of memory, {server['cpus']} CPU, {server['disk']}; profile: {choices['profile']}.\n[mariadbd]\n" + for_file(settings))
+    if write(SYSCTL, '# Written by Mario (mario tune).\n' + ''.join(f'{name} = {value}\n' for name, value in system(server).items())):
+        run('sysctl', '-q', '-e', '-p', SYSCTL)
+    if write(DROPIN, '# Written by Mario (mario tune). Short of memory, the kernel stops something else first.\n[Service]\nLimitNOFILE=131072\n'
+                     + ('' if server['container'] else 'OOMScoreAdjust=-600\n') + 'TimeoutStartSec=30min\nTimeoutStopSec=15min\n'):
+        run('systemctl', 'daemon-reload')
+
+    if state.get('settings') == settings:
+        apply_live(settings, state.get('applied', settings))
+    else:
+        apply_live(settings, state.get('applied', {}))
+        state['applied_at'] = stamp()
+    state['applied'] = settings
+    if restart and (needs_restart(settings) or running(['version']) is None):
+        say('restarting MariaDB: some settings are read only when it starts')
+        done = run('systemctl', 'restart', 'mariadb')
+        if done.returncode != 0 or not wait_for_mariadb():
+            # Better the settings of the package than a server that does not start.
+            say('MariaDB does not start with these settings: taking them away')
+            os.unlink(CNF)
+            run('systemctl', 'restart', 'mariadb')
+            state['error'] = 'MariaDB did not start with the settings of Mario: they were taken away. See journalctl -u mariadb.'
+            save(picture(server, choices, state, {}))
+            return 1
+    state.pop('error', None)
+    save(picture(server, choices, state, settings))
+    return 0
+
+
+def wait_for_mariadb(seconds=90):
+    for _ in range(seconds):
+        if running(['version']) is not None:
+            return True
+        time.sleep(1)
+    return False
+
+
+def watch():
+    state, choices = load(STATE), {**DEFAULTS, **load(CONF)}
+    server = this_server()
+    known = state.get('server', {})
+    if choices['auto'] and (not known or known.get('cpus') != server['cpus'] or abs(known.get('ram', 0) - server['ram']) > server['ram'] * 0.03):
+        if known:
+            say(f"this server changed: {known.get('ram', 0) / GB:.1f} → {server['ram'] / GB:.1f} GB, {known.get('cpus')} → {server['cpus']} CPU")
+        return apply()
+
+    start_swap(server)
+    if choices['auto']:
+        swap = swap_now(state)
+        calm = state.setdefault('swap', {})
+        calm['calm_since'] = (swap['calm_since'] or int(time.time())) if swap_calm(swap) else None
+        step = swap_step(server, {**swap, 'calm_since': calm['calm_since']}, choices, int(time.time()))
+        if step == 'grow':
+            calm['note'] = add_swap(swap_chunk(server))
+        elif step == 'shrink' and drop_swap(swap['names'][-1]):
+            calm['calm_since'] = None
+    save(picture(server, choices, state))
+    return 0
+
+
+def restart():
+    """From the panel: only between copies and restores, which it would cut short."""
+    busy = run('/usr/local/bin/mario', 'artisan', 'mario:idle')
+    if busy.returncode != 0:
+        print(busy.stdout.strip() or 'Copies or restores are running: try again when they are done.', file=sys.stderr)
+        return 1
+    return apply(restart=True) or (0 if not load(STATE).get('restart_needed') else run('systemctl', 'restart', 'mariadb').returncode)
+
+
+def configure(changes):
+    try:
+        after = choose({**DEFAULTS, **load(CONF)}, changes)
+    except ValueError as wrong:
+        print(wrong, file=sys.stderr)
+        return 2
+    write(CONF, json.dumps(after, indent=1) + '\n')
+    return apply()
+
+
+def leave_sandbox(arguments):
+    """From the panel, sudo stays in the sandbox of PHP-FPM, where /etc is read-only: start again outside."""
+    if os.environ.get('MARIO_TUNE_DETACHED') or os.access('/etc', os.W_OK):
+        return
+    os.execvp('systemd-run', ['systemd-run', '--quiet', '--collect', '--wait', '--pipe', '--description', 'Mario tune', '--setenv', 'MARIO_TUNE_DETACHED=1', '/usr/local/bin/mario', 'tune', *arguments])
+
+
+def main(arguments):
+    command, rest = (arguments[0], arguments[1:]) if arguments else ('status', [])
+    if os.geteuid() != 0:
+        print('mario tune must run as root (sudo)', file=sys.stderr)
+        return 1
+    if command == 'status' and not rest:
+        print(json.dumps(picture(this_server(), {**DEFAULTS, **load(CONF)}, load(STATE)), indent=1))
+        return 0
+    if command in ('apply', 'set', 'configure', 'restart', 'watch'):
+        leave_sandbox(arguments)
+    if command == 'apply' and rest in ([], ['--restart']):
+        return apply(restart=bool(rest))
+    if command == 'set' and rest and all('=' in pair for pair in rest):
+        return configure(dict(pair.split('=', 1) for pair in rest))
+    if command == 'configure' and not rest:
+        changes = json.loads(sys.stdin.read() or '{}')
+        return configure({key: '' if value is None else value for key, value in changes.items()})
+    if command == 'restart' and not rest:
+        return restart()
+    if command == 'watch' and not rest:
+        return watch()
+    with open(os.path.realpath(__file__)) as file:
+        print(''.join(line[2:] if line.startswith('# ') else '\n' for line in file.readlines()[2:20]).strip(), file=sys.stderr)
+    return 2
+
+
+if __name__ == '__main__':
+    sys.exit(main(sys.argv[1:]))

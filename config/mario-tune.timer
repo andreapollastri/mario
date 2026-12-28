@@ -1,0 +1,11 @@
+# Written by Mario.
+[Unit]
+Description=Mario: MariaDB and swap for this server
+
+[Timer]
+OnBootSec=20s
+OnUnitActiveSec=2min
+AccuracySec=15s
+
+[Install]
+WantedBy=timers.target

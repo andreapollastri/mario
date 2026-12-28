@@ -1,0 +1,595 @@
+#!/usr/bin/env bash
+#
+# mario-domains — the two names this server answers on, the database and the panel, and the
+# certificate that MariaDB shows to applications.
+#
+# Runs as root, as `mario domains …`: from the panel's Settings → Domains page (through
+# systemd-run, so the page answers at once), every hour (certificate), or by hand.
+#
+#   mario domains status                 the domains now and the last change, as JSON
+#   mario domains set [--database DOMAIN] [--panel DOMAIN]
+#                                        move the database, the panel, or both, to a new domain;
+#                                        both can be on the same one
+#   mario domains start                  set, detached (systemd-run): for the panel, which
+#                                        writes {"database": "…", "panel": "…"} on standard input
+#   mario domains certificate            give MariaDB the certificate Caddy got or renewed
+#   mario domains write                  write /etc/caddy/mario.caddy again (the install steps do)
+#
+# The names are in the panel's .env: MARIO_DB_PUBLIC_HOST, which applications connect to, and APP_URL.
+# /etc/caddy/mario.caddy is written from them. Applications reach MariaDB directly, not through
+# Caddy: the database has a site there only because that is how its certificate is had and renewed.
+# The first line of the file holds its checksum: once it is changed by hand, Mario leaves it alone.
+#
+# One change, in order:
+#   1. the new domain is a hostname
+#   2. Caddy answers on the new domain *and* on the old one, and gets the new certificate:
+#      Let's Encrypt only gives it when the DNS of the domain points to this server, so that is
+#      the check of the DNS. This server's own resolver is not asked to decide: it may still
+#      hold an answer from before the record was there.
+#   3. with the certificate there, the old domain is dropped, the panel's .env follows, and MariaDB
+#      gets the new certificate (FLUSH SSL: nobody is disconnected)
+#   4. the panel's configuration cache, PHP-FPM, Caddy, and a check that the domain answers
+# No certificate within MARIO_DOMAINS_WAIT seconds (120), or a step that fails: every file
+# goes back as it was, and the old domain never stopped answering.
+#
+# CADDY_TLS=internal in /etc/mario/server.env, for a server that Let's Encrypt cannot reach: Caddy
+# signs the certificates itself, and the panel offers the file applications need to check them.
+#
+# Passkeys belong to the domain they were added on: once the panel has moved they are
+# removed (php artisan mario:passkeys:forget), and people add theirs again.
+#
+# shellcheck disable=SC2016  # the jq filters are in single quotes on purpose
+set -euo pipefail
+umask 022
+
+# MARIO_DOMAINS_SANDBOX: for this script's own tests only, a directory standing in for /
+ROOT=${MARIO_DOMAINS_SANDBOX:-}
+ETC=$ROOT/etc/mario
+CADDYFILE=$ROOT/etc/caddy/Caddyfile
+SITES=$ROOT/etc/caddy/mario.caddy
+CERTIFICATES=$ROOT/var/lib/caddy/.local/share/caddy
+TLS_DIR=$ROOT/etc/mysql/mario
+STATE_DIR=$ROOT/var/lib/mario-domains
+STATE=$STATE_DIR/state.json
+SAVED=$STATE_DIR/saved
+LOG=$ROOT/var/log/mario-domains.log
+# The updater's lock: an update and a change of domains never run together
+# (both write the panel's configuration cache and reload its services).
+LOCK=$ROOT/run/lock/mario-update.lock
+WAIT=${MARIO_DOMAINS_WAIT:-120}
+
+[ -n "$ROOT" ] || [ "$(id -u)" = 0 ] || { echo "mario domains must run as root (sudo)" >&2; exit 1; }
+# systemd-run (the panel) starts this with no HOME, which caddy validate looks for.
+if [ -z "${HOME:-}" ]; then HOME=$(getent passwd "$(id -u)" | cut -d: -f6); export HOME=${HOME:-/root}; fi
+
+REPO_ROOT=${MARIO_REPO_ROOT:-$(tr -d '[:space:]' 2>/dev/null < "$ETC/repo.path" || true)}
+PANEL_DIR=${REPO_ROOT:+$REPO_ROOT/panel}
+PANEL_ENV=${PANEL_DIR:+$PANEL_DIR/.env}
+# What a change may write, in the order it is kept aside ($SAVED/0, $SAVED/1)
+FILES=("$SITES" "${PANEL_ENV:-$ROOT/nonexistent/.env}")
+CADDY_TLS=$(sed -n 's/^CADDY_TLS=//p' "$ETC/server.env" 2>/dev/null | tail -n1 || true)
+
+# ------------------------------------------------------------------ helpers --
+
+now() { date -u +%Y-%m-%dT%H:%M:%SZ; }
+say() { printf '[%s] %s\n' "$(date '+%F %T')" "$*"; }
+lower() { printf '%s' "$1" | tr '[:upper:]' '[:lower:]'; }
+# refuse MESSAGE — what is asked cannot be done; nothing was touched
+refuse() { echo "$*" >&2; exit 2; }
+
+need() {
+    command -v "$1" >/dev/null 2>&1 && return 0
+    [ -z "$ROOT" ] || { echo "$1 is missing" >&2; exit 1; }
+    { DEBIAN_FRONTEND=noninteractive apt-get update -q && DEBIAN_FRONTEND=noninteractive apt-get install -y -q "$2"; } >/dev/null 2>&1 \
+        || { echo "$1 is missing and could not be installed (apt-get install $2)" >&2; exit 1; }
+}
+
+state_read() { [ -s "$STATE" ] && cat "$STATE" || echo '{}'; }
+# state_merge JQ_ARGS... FILTER — merge into the state file, atomically, readable by the panel
+state_merge() {
+    mkdir -p "$STATE_DIR"; chmod 755 "$STATE_DIR"
+    local tmp; tmp=$(mktemp "$STATE_DIR/.state.XXXXXX")
+    state_read | jq "$@" > "$tmp" || { rm -f "$tmp"; return 1; }
+    chmod 644 "$tmp"; mv -f "$tmp" "$STATE"
+}
+# settle STATUS MESSAGE — the end of a change that has no log of its own
+settle() { state_merge --arg s "$1" --arg m "$2" --arg t "$(now)" '. + {status: $s, message: $m, finished_at: $t}'; }
+# progress MESSAGE — where a change is, for whoever follows it: the message, and its log so far
+progress() {
+    say "$1"; sleep 0.1
+    state_merge --arg m "$1" --rawfile log "$RUNLOG" '. + {message: $m, log: ($log | split("\n") | map(select(length > 0)) | .[-80:])}'
+}
+# running MESSAGE — a change starts: what moves, and from where
+running() {
+    state_merge --arg t "$(now)" --arg m "$1" --arg sf "$DB_NOW" --arg st "$DB_TO" --arg pf "$PANEL_NOW" --arg pt "$PANEL_TO" \
+        '. + {status: "running", message: $m, started_at: $t, finished_at: null, log: [],
+              change: ((if $st != "" then {database: {from: $sf, to: $st}} else {} end) + (if $pt != "" then {panel: {from: $pf, to: $pt}} else {} end))}'
+}
+
+# take_lock — one change at a time, and never during an update; 1 when something else runs
+take_lock() {
+    [ -z "${LOCKED:-}" ] || return 0
+    command -v flock >/dev/null 2>&1 || return 0   # the sandbox of the tests, where there is no flock
+    mkdir -p "$(dirname "$LOCK")"
+    exec 9>"$LOCK"
+    flock -n 9 || { exec 9>&-; return 1; }
+    LOCKED=1
+}
+drop_lock() {
+    [ -n "${LOCKED:-}" ] || return 0
+    flock -u 9; exec 9>&-; LOCKED=""
+}
+BUSY="an update or another change of domains is running: try again when it is done"
+
+# ---- reading: the domains now
+
+panel_installed() { [ -n "$PANEL_DIR" ] && [ -f "$PANEL_DIR/artisan" ] && [ -f "$PANEL_ENV" ] && [ -d "$PANEL_DIR/vendor" ]; }
+
+# The panel's .env belongs to the PHP user, like the directory it is in. Root reads it and
+# writes it as that user, never as itself: a path the panel could have swapped for a link
+# then gives nothing the PHP user could not already read or write.
+# shellcheck disable=SC2012  # one path of ours, and its owner even when it is a link
+panel_user() { ls -ld "$PANEL_ENV" | awk '{print $3}'; }
+as_panel() { sudo -u "$(panel_user)" "$@"; }
+artisan() { as_panel php "$PANEL_DIR/artisan" "$@"; }
+
+# content FILE — the file, on standard output
+content() { if [ "$1" = "$PANEL_ENV" ]; then as_panel cat "$1"; else cat "$1"; fi; }
+
+env_value() { content "$1" 2>/dev/null | sed -n "s/^$2=//p" | tail -n1 | sed -e 's/^"\(.*\)"$/\1/' -e "s/^'\(.*\)'$/\1/"; }
+host_of() { lower "$(printf '%s' "$1" | sed -E -e 's#^[A-Za-z]+://##' -e 's#[/:].*$##')"; }
+
+# intact — the Caddy file is as Mario wrote it; otherwise $WHY: missing or custom
+intact() {
+    WHY=""
+    [ -f "$SITES" ] || { WHY=missing; return 1; }
+    [ "$(sed -n '1s/^# Mario \([0-9a-f]\{64\}\)$/\1/p' "$SITES")" = "$(tail -n +2 "$SITES" | sha256sum | cut -d' ' -f1)" ] || { WHY=custom; return 1; }
+}
+
+# DB_NOW and PANEL_NOW: where each answers; $WHY: why Mario does not manage them, when it does not
+read_current() {
+    intact || true
+    DB_NOW=""; PANEL_NOW=""
+    if panel_installed; then
+        DB_NOW=$(lower "$(env_value "$PANEL_ENV" MARIO_DB_PUBLIC_HOST)")
+        PANEL_NOW=$(host_of "$(env_value "$PANEL_ENV" APP_URL)")
+    else
+        WHY=not-installed
+    fi
+}
+
+# why REASON — in words, for someone at a shell
+why() {
+    case "$1" in
+        missing) echo "$SITES is not there: the domains are set where the web server of this server is, or write it with sudo mario domains write" ;;
+        custom) echo "$SITES was changed by hand: change the domains there, and MARIO_DB_PUBLIC_HOST and APP_URL in $PANEL_ENV" ;;
+        not-installed) echo "the panel is not installed on this server" ;;
+    esac
+}
+
+record_current() {
+    read_current
+    state_merge --arg s "$DB_NOW" --arg p "$PANEL_NOW" --arg w "$WHY" --argjson c "$(certificate_info)" \
+        '. + {database: {domain: $s, managed: ($w == ""), reason: $w}, panel: {domain: $p, managed: ($w == ""), reason: $w}, certificate: $c}'
+}
+
+# ---- writing
+
+# sites DATABASE_ADDRESSES PANEL_ADDRESSES — the Caddy file for them; each is one domain, or two
+# with a comma while a new certificate is on its way
+sites() {
+    local tls="" d database=""
+    [ "$CADDY_TLS" != internal ] || tls=$'\n    tls internal'
+    # A domain that serves the panel serves nothing else.
+    for d in ${1//,/ }; do
+        case ", $2," in *", $d,"*) ;; *) database="${database:+$database, }$d" ;; esac
+    done
+    echo "# Written by Mario (mario domains). Sites of your own go in /etc/caddy/Caddyfile."
+    if [ -n "$database" ]; then
+        cat <<EOF
+
+# The database: applications connect to MariaDB itself. This site is here for its certificate.
+$database {$tls
+    respond "This is a MariaDB server: connect with a MariaDB or MySQL client." 404
+}
+EOF
+    fi
+    cat <<EOF
+
+$2 {$tls
+    root * $PANEL_DIR/public
+    encode zstd gzip
+
+    # The API takes a whole copy in one request; the panel sends it in pieces.
+    @upload path_regexp ^/api/databases/[^/]+/backups/upload\$
+    handle @upload {
+        request_body {
+            max_size 20GB
+        }
+        php_fastcgi unix//run/php/mario.sock
+    }
+    handle {
+        request_body {
+            max_size 80MB
+        }
+        php_fastcgi unix//run/php/mario.sock
+        file_server
+    }
+}
+EOF
+}
+# write_sites DATABASE_ADDRESSES PANEL_ADDRESSES
+write_sites() {
+    local text; text=$(sites "$1" "$2"; echo .); text=${text%.}
+    { printf '# Mario %s\n' "$(printf '%s' "$text" | sha256sum | cut -d' ' -f1)"; printf '%s' "$text"; } > "$SITES.new" && chmod 644 "$SITES.new" && mv -f "$SITES.new" "$SITES"
+}
+
+# with_env FILE KEY VALUE — the file with KEY=VALUE: the line stays where it is, and is added at
+# the end when the file has none
+with_env() {
+    content "$1" | awk -v k="$2" -v v="$3" '
+        index($0, k "=") == 1 { print k "=" v; done = 1; next }
+        { print }
+        END { if (!done) print k "=" v }'
+}
+
+# put FILE — standard input into FILE, which keeps its owner and its mode
+put() {
+    local tmp ok=0; tmp=$(mktemp); cat > "$tmp"
+    if [ "$1" = "$PANEL_ENV" ]; then as_panel tee "$1" < "$tmp" > /dev/null || ok=1; else cat "$tmp" > "$1" || ok=1; fi
+    rm -f "$tmp"
+    return "$ok"
+}
+
+# set_env FILE KEY VALUE
+set_env() { local new; new=$(with_env "$1" "$2" "$3") && printf '%s\n' "$new" | put "$1"; }
+
+# The files a change writes, kept aside until it is over. While $SAVED is there a change is
+# under way — or was cut short, when nothing holds the lock.
+save() {
+    local i
+    UNREAD=$SAVED
+    rm -rf "$SAVED"; mkdir -p "$SAVED" && chmod 700 "$SAVED" || return 1
+    for i in "${!FILES[@]}"; do
+        [ -f "${FILES[$i]}" ] || continue
+        # a copy that could not be read is not a copy: nothing is put back from it
+        content "${FILES[$i]}" > "$SAVED/$i" || { rm -f "$SAVED/$i"; UNREAD=${FILES[$i]}; return 1; }
+    done
+}
+restore() {
+    local i
+    for i in "${!FILES[@]}"; do
+        if [ -f "$SAVED/$i" ]; then put "${FILES[$i]}" < "$SAVED/$i" || say "${FILES[$i]} could not be put back: its copy is $SAVED/$i"; fi
+    done
+}
+
+# ---- Caddy, PHP-FPM, and whether a domain answers
+
+caddy_valid() {
+    local out
+    out=$(caddy validate --adapter caddyfile --config "$CADDYFILE" 2>&1) && return 0
+    say "caddy does not accept the configuration:"; printf '%s\n' "$out" | tail -n 5
+    return 1
+}
+caddy_reload() { systemctl reload caddy; }
+
+php_fpm_units() { systemctl list-units --type=service --state=active --no-legend --plain 'php*-fpm.service' 2>/dev/null | awk '{print $1}'; }
+reload_php_fpm() {
+    local u
+    for u in $(php_fpm_units); do systemctl reload "$u" 2>/dev/null || systemctl restart "$u" || say "$u did not restart"; done
+}
+
+# The panel reads its cached configuration: write it again, where there is one.
+recache() {
+    panel_installed && [ -f "$PANEL_DIR/bootstrap/cache/config.php" ] || return 0
+    artisan config:cache >/dev/null
+}
+
+# resolves DOMAIN — the addresses this server's resolver gives for DOMAIN, on one line (empty: none)
+resolves() { { getent ahosts "$1" 2>/dev/null || true; } | awk '{print $1}' | sort -u | paste -sd' ' -; }
+# Forget what the resolver kept, "no such domain" included: the record may be new.
+flush_dns() { [ -n "$ROOT" ] || ! command -v resolvectl >/dev/null 2>&1 || resolvectl flush-caches >/dev/null 2>&1 || true; }
+
+# answers DOMAIN [PATH] — this server's Caddy answers for DOMAIN over HTTPS with a certificate
+# the system trusts (asked on 127.0.0.1, whatever the DNS and any proxy say); the HTTP status into $CODE
+answers() {
+    local trust=()
+    [ "$CADDY_TLS" != internal ] || trust=(--cacert "$CERTIFICATES/pki/authorities/local/root.crt")
+    CODE=$(curl -s -o /dev/null -w '%{http_code}' ${trust[@]+"${trust[@]}"} --max-time 10 --noproxy '*' --resolve "$1:443:127.0.0.1" "https://$1${2:-/}" 2>/dev/null) || { CODE=""; return 1; }
+}
+panel_up() { answers "$1" /up && [ "$CODE" = 200 ]; }
+# soon COMMAND… — a few tries, a moment apart: for services that were just reloaded
+soon() {
+    local try
+    for try in 1 2 3 4 5; do
+        if "$@"; then return 0; fi
+        [ "$try" = 5 ] || sleep 2
+    done
+    return 1
+}
+
+# certificates DOMAIN… — wait until each of them answers; the ones that never did into $MISSING
+certificates() {
+    local deadline=$((SECONDS + WAIT)) d
+    while :; do
+        MISSING=""
+        for d in "$@"; do answers "$d" || MISSING="${MISSING:+$MISSING and }$d"; done
+        [ -n "$MISSING" ] || return 0
+        [ "$SECONDS" -lt "$deadline" ] || return 1
+        sleep 3
+    done
+}
+
+# ---- the certificate of MariaDB
+
+# the newest certificate Caddy holds for a domain, whoever signed it
+caddy_certificate() { find "$CERTIFICATES/certificates" -type f -path "*/$1/$1.crt" -printf '%T@ %p\n' 2>/dev/null | sort -n | tail -n1 | cut -d' ' -f2-; }
+
+certificate_info() {
+    local file=$TLS_DIR/cert.pem
+    [ -f "$file" ] || { echo null; return 0; }
+    jq -n --arg s "$(openssl x509 -in "$file" -noout -subject -nameopt multiline 2>/dev/null | sed -n 's/ *commonName *= //p')" \
+        --arg n "$(openssl x509 -in "$file" -noout -ext subjectAltName 2>/dev/null | grep -o 'DNS:[^, ]*' | sed 's/DNS://' | paste -sd' ' -)" \
+        --arg i "$(openssl x509 -in "$file" -noout -issuer -nameopt multiline 2>/dev/null | sed -n 's/ *\(organizationName\|commonName\) *= //p' | paste -sd' ' -)" \
+        --arg e "$(date -u -d "$(openssl x509 -in "$file" -noout -enddate 2>/dev/null | cut -d= -f2)" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null)" \
+        --argjson p "$([ -f "$TLS_DIR/ca.pem" ] && echo false || echo true)" \
+        '{names: (if $n == "" then [$s] else ($n | split(" ")) end), issuer: $i, ends_at: $e, public: $p}'
+}
+
+# certificate DOMAIN — MariaDB shows Caddy's certificate for DOMAIN; 1 when there is none yet.
+# $CHANGED: it is another one than before.
+certificate() {
+    local file key
+    CHANGED=0
+    file=$(caddy_certificate "$1")
+    key=${file%.crt}.key
+    [ -n "$file" ] && [ -s "$file" ] && [ -s "$key" ] || return 1
+    openssl x509 -in "$file" -noout -checkend 0 >/dev/null 2>&1 || return 1
+    if ! cmp -s "$file" "$TLS_DIR/cert.pem" || ! cmp -s "$key" "$TLS_DIR/key.pem"; then
+        install -d -m 0755 "$TLS_DIR"
+        if [ -n "$ROOT" ]; then cp "$key" "$TLS_DIR/key.pem.new"; else install -m 0640 -o root -g mysql "$key" "$TLS_DIR/key.pem.new"; fi
+        install -m 0644 "$file" "$TLS_DIR/cert.pem.new"
+        mv -f "$TLS_DIR/key.pem.new" "$TLS_DIR/key.pem"; mv -f "$TLS_DIR/cert.pem.new" "$TLS_DIR/cert.pem"
+        CHANGED=1
+    fi
+    # What applications check it with: the system knows the public authorities, not Caddy's own.
+    case "$file" in
+        */certificates/local/*) install -m 0644 "$CERTIFICATES/pki/authorities/local/root.crt" "$TLS_DIR/ca.pem" ;;
+        *) rm -f "$TLS_DIR/ca.pem" ;;
+    esac
+    # The server reads it again; connections that are open stay.
+    [ "$CHANGED" = 0 ] || mariadb --protocol=socket -u root -e 'FLUSH SSL' 2>/dev/null || say "MariaDB did not read the new certificate: it will when it starts again"
+}
+
+# ---- what is asked, checked before anything is touched
+
+valid() {
+    [ "${#1}" -le 253 ] && [[ "$1" =~ ^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]([a-z0-9-]{0,61}[a-z0-9])?$ ]]
+}
+# What people paste: a URL, capitals, a slash or a dot at the end
+clean() { lower "$1" | sed -E -e 's#^https?://##' -e 's#/+$##' -e 's#\.$##'; }
+
+# prepare DATABASE PANEL — the domains asked for (either may be empty) into $DB_TO and $PANEL_TO, each
+# empty when it stays where it is; 3 when nothing moves. Refuses what cannot work, and touches nothing.
+prepare() {
+    local database panel
+    database=$(clean "$1"); panel=$(clean "$2")
+    read_current
+    DB_TO=""; PANEL_TO=""
+
+    [ -z "$database" ] || valid "$database" || refuse "\"$database\" is not a domain name (one like db.example.com)"
+    [ -z "$panel" ] || valid "$panel" || refuse "\"$panel\" is not a domain name (one like panel.example.com)"
+    [ -z "$WHY" ] || refuse "$(why "$WHY")"
+    [ -z "$database" ] || [ "$database" = "$DB_NOW" ] || DB_TO=$database
+    [ -z "$panel" ] || [ "$panel" = "$PANEL_NOW" ] || PANEL_TO=$panel
+    [ -n "$DB_TO$PANEL_TO" ] || return 3
+
+    { command -v caddy >/dev/null 2>&1 && systemctl is-active --quiet caddy; } \
+        || refuse "caddy is not running on this server (systemctl status caddy)"
+}
+
+# ---- when a change does not reach its end
+
+# Everything as it was: the files, the panel's configuration cache, PHP-FPM and Caddy.
+undo() {
+    [ -d "$SAVED" ] || return 0
+    restore
+    rm -rf "$SAVED"
+    recache || say "the panel's configuration cache could not be written again: sudo -u www-data php $PANEL_DIR/artisan config:cache"
+    reload_php_fpm
+    if caddy_valid; then caddy_reload || say "caddy did not reload: systemctl reload caddy"; fi
+}
+
+# From the panel, sudo stays in the sandbox of PHP-FPM's service, whose ProtectSystem=full makes
+# /etc read-only: nothing could be put back there. The command starts again as a unit of its own,
+# on the same input and output. MARIO_DOMAINS_DETACHED: once is enough.
+leave_sandbox() { # leave_sandbox COMMAND ARGS…
+    [ -z "${MARIO_DOMAINS_DETACHED:-}" ] && [ ! -w "$ROOT/etc" ] || return 0
+    exec systemd-run --quiet --collect --wait --pipe --description "Mario domains: $1" \
+        --setenv MARIO_DOMAINS_DETACHED=1 /usr/local/bin/mario domains "$@"
+}
+
+# A change that was cut short (a reboot, a kill) left its files half way: put them back, and
+# say so. Also a change marked "running" that never got to start.
+recover() {
+    if [ -d "$SAVED" ]; then
+        mkdir -p "$(dirname "$LOG")"
+        { say "a change of domains was interrupted before the end: putting everything back as it was"; undo; } >> "$LOG" 2>&1 || true
+        settle failed "The change was interrupted before the end (a reboot?): the domains are as they were."
+        return 0
+    fi
+    state_merge 'if .status == "running" and ((.started_at // null) as $s | $s == null or (now - ($s | fromdateiso8601)) > 600)
+        then . + {status: "failed", message: "The change was interrupted before it started: the domains are as they were.", finished_at: (now | todate)} else . end'
+}
+
+# The log of this change goes to the log file and, trimmed, into the state for the panel.
+start_run_log() {
+    RUNLOG=$(mktemp)
+    mkdir -p "$(dirname "$LOG")"; touch "$LOG"; chmod 640 "$LOG"
+    exec > >(tee -a "$LOG" "$RUNLOG") 2>&1
+}
+finish_state() { # finish_state STATUS MESSAGE
+    sleep 0.2
+    state_merge --arg s "$1" --arg m "$2" --arg t "$(now)" --rawfile log "$RUNLOG" \
+        '. + {status: $s, message: $m, finished_at: $t, log: ($log | split("\n") | map(select(length > 0)) | .[-80:])}'
+}
+
+# ------------------------------------------------------------------ commands --
+
+USAGE="usage: mario domains set [--database DOMAIN] [--panel DOMAIN]"
+
+cmd_status() {
+    if command -v jq >/dev/null 2>&1; then
+        if take_lock; then
+            recover || true
+            record_current || true
+            drop_lock
+        elif [ ! -d "$SAVED" ]; then
+            record_current || true   # an update holds the lock: the domains are where they were
+        fi   # otherwise a change is under way, and its files are half way: the state says so
+    fi
+    state_read
+}
+
+cmd_start() {
+    local request database panel args=() unit
+    [ ! -t 0 ] || refuse 'mario domains start is what the panel runs, with {"database": "…", "panel": "…"} on standard input; by hand: mario domains set'
+    request=$(cat)
+    database=$(jq -r '(.database // "") | strings' <<<"$request" 2>/dev/null) && panel=$(jq -r '(.panel // "") | strings' <<<"$request" 2>/dev/null) \
+        || refuse 'mario domains start reads {"database": "…", "panel": "…"} on standard input'
+    take_lock || refuse "$BUSY"
+    recover || true
+
+    prepare "$database" "$panel" || refuse "the database and the panel already answer on these domains: nothing to change"
+    if [ -n "$DB_TO" ]; then args+=(--database "$DB_TO"); fi
+    if [ -n "$PANEL_TO" ]; then args+=(--panel "$PANEL_TO"); fi
+
+    running "Starting the change…"
+    drop_lock   # the change itself takes it
+    unit="mario-domains-$(date +%Y%m%d%H%M%S)-$$"
+    systemd-run --unit "$unit" --description "Mario domains" --collect --no-block --quiet /usr/local/bin/mario domains set "${args[@]}" \
+        || { settle failed "The change could not be started (systemd-run)."; exit 1; }
+    jq -n --arg u "$unit" '{ok: true, unit: $u}'
+}
+
+cmd_set() {
+    local database="" panel=""
+    while [ $# -gt 0 ]; do
+        case "$1" in
+            --database) [ $# -ge 2 ] || refuse "$USAGE"; database=$2; shift 2 ;;
+            --panel) [ $# -ge 2 ] || refuse "$USAGE"; panel=$2; shift 2 ;;
+            *) refuse "$USAGE" ;;
+        esac
+    done
+    [ -n "$database$panel" ] || refuse "$USAGE"
+
+    take_lock || refuse "$BUSY"
+    recover || true
+    if ! prepare "$database" "$panel"; then
+        echo "The database (${DB_NOW:-none}) and the panel (${PANEL_NOW:-none}) already answer on these domains: nothing to change."
+        state_merge 'if .status == "running" then . + {status: "ok", message: "Nothing to change.", finished_at: (now | todate), change: {}} else . end'
+        return 0
+    fi
+
+    local moving="" new=() names result=""
+    if [ -n "$DB_TO" ]; then moving="the database to $DB_TO"; new+=("$DB_TO"); fi
+    if [ -n "$PANEL_TO" ]; then moving="${moving:+$moving and }the panel to $PANEL_TO"; [ "$PANEL_TO" = "$DB_TO" ] || new+=("$PANEL_TO"); fi
+    names=$(printf '%s\n' "${new[@]}" | paste -sd, - | sed 's/,/ and /')
+
+    start_run_log
+    running "Moving $moving"
+    say "Moving $moving"
+    # Only said, for whoever reads the log: the certificate decides.
+    flush_dns
+    local d addresses
+    for d in "${new[@]}"; do
+        addresses=$(resolves "$d")
+        if [ -n "$addresses" ]; then say "$d resolves to $addresses on this server"
+        else say "$d does not resolve on this server yet: going on, Let's Encrypt checks where it points"; fi
+    done
+
+    fail() {
+        say "FAILED: $1"
+        say "putting everything back as it was"
+        undo
+        record_current || true
+        finish_state failed "$1"
+        exit 1
+    }
+    # Whatever else stops the change half way (an error nobody expected, a signal) puts the files back too.
+    trap 'set +e; if [ -d "$SAVED" ]; then say "interrupted: putting everything back as it was"; undo; finish_state failed "The change was interrupted before the end: the domains are as they were."; fi' EXIT
+    trap 'exit 130' INT TERM
+
+    save || fail "$UNREAD could not be read: nothing was changed."
+
+    # 2. the new domain beside the old one, until its certificate is there
+    write_sites "${DB_TO:+$DB_TO, }$DB_NOW" "${PANEL_TO:+$PANEL_TO, }$PANEL_NOW" || fail "$SITES could not be written."
+    caddy_valid || fail "Caddy does not accept its configuration with the new domain: the domains are as they were."
+    caddy_reload || fail "Caddy did not reload: the domains are as they were."
+    progress "Getting the certificate of $names (up to $WAIT seconds)"
+    certificates "${new[@]}" \
+        || fail "No certificate for $MISSING after $WAIT seconds: the DNS must point to this server, with ports 80 and 443 open. The domains are as they were."
+
+    # 3. the old domain goes, and what names it follows
+    progress "The certificate is there: switching"
+    write_sites "${DB_TO:-$DB_NOW}" "${PANEL_TO:-$PANEL_NOW}" || fail "$SITES could not be written."
+    if [ -n "$DB_TO" ]; then set_env "$PANEL_ENV" MARIO_DB_PUBLIC_HOST "$DB_TO" || fail "The panel's .env could not be written."; fi
+    if [ -n "$PANEL_TO" ]; then set_env "$PANEL_ENV" APP_URL "https://$PANEL_TO" || fail "The panel's .env could not be written."; fi
+
+    # 4. the panel reads its configuration again, Caddy drops the old domain, and it all answers
+    recache || fail "The panel's configuration cache could not be written (php artisan config:cache)."
+    reload_php_fpm
+    caddy_valid || fail "Caddy does not accept its configuration without the old domain."
+    caddy_reload || fail "Caddy did not reload."
+    if [ -n "$PANEL_TO" ]; then soon panel_up "$PANEL_TO" || fail "The panel does not answer on $PANEL_TO (https://$PANEL_TO/up)."; fi
+    if [ -n "$DB_TO" ]; then certificate "$DB_TO" || fail "Caddy has no certificate of $DB_TO to give to MariaDB."; fi
+    rm -rf "$SAVED"
+
+    if [ -n "$DB_TO" ]; then result="The database answers on $DB_TO (it was $DB_NOW): applications connect there from now on."; fi
+    if [ -n "$PANEL_TO" ]; then
+        result="${result:+$result }The panel answers on $PANEL_TO (it was $PANEL_NOW)."
+        # Passkeys work on the domain they were added on, and nowhere else.
+        artisan mario:passkeys:forget || say "the passkeys of $PANEL_NOW could not be removed: sudo -u www-data php $PANEL_DIR/artisan mario:passkeys:forget"
+    fi
+    record_current || true
+    say "$result"
+    finish_state ok "$result"
+}
+
+# Every hour, and at the end of the install steps: a renewed certificate reaches MariaDB.
+cmd_certificate() {
+    take_lock || return 0   # an update or a change is running: the next hour
+    read_current
+    [ -n "$DB_NOW" ] || { drop_lock; return 0; }
+    if certificate "$DB_NOW"; then
+        [ "$CHANGED" = 0 ] || say "MariaDB has the certificate of $DB_NOW"
+    else
+        say "Caddy has no certificate of $DB_NOW yet: its DNS must point to this server, with ports 80 and 443 open (journalctl -u caddy)"
+    fi
+    record_current || true
+    drop_lock
+}
+
+cmd_write() {
+    read_current
+    [ -n "$PANEL_NOW" ] || refuse "$(why not-installed)"
+    if [ "$WHY" = custom ]; then why custom >&2; return 0; fi
+    write_sites "${DB_NOW:-$PANEL_NOW}" "$PANEL_NOW"
+    caddy_valid
+    if systemctl is-active --quiet caddy; then caddy_reload; else systemctl restart caddy; fi
+}
+
+main() {
+    local cmd=${1:-status}; shift || true
+    if [ -d "$SAVED" ]; then leave_sandbox "$cmd" "$@"; fi   # there may be files to put back
+    case "$cmd" in
+        status) cmd_status ;;
+        set) need jq jq; need curl curl; cmd_set "$@" ;;
+        start) need jq jq; cmd_start ;;
+        certificate) need jq jq; cmd_certificate ;;
+        write) cmd_write ;;
+        *) sed -n '3,21p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+    esac
+}
+
+main "$@"; exit $?

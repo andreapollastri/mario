@@ -1,0 +1,194 @@
+[
+    {
+        "slug": "404.html",
+        "title": "Page not found",
+        "kicker": "Mario",
+        "path": "/404.html"
+    },
+    {
+        "slug": "access",
+        "title": "Who gets in, {and from where}",
+        "kicker": "Docs · Databases",
+        "path": "/docs/access/"
+    },
+    {
+        "slug": "account",
+        "title": "A key, not {a password}",
+        "kicker": "Docs · People",
+        "path": "/docs/account/"
+    },
+    {
+        "slug": "anonymization",
+        "title": "Real shape, {invented people}",
+        "kicker": "Docs · Databases",
+        "path": "/docs/anonymization/"
+    },
+    {
+        "slug": "api",
+        "title": "One call, {one database}",
+        "kicker": "Docs · Use it",
+        "path": "/docs/api/"
+    },
+    {
+        "slug": "audit-log",
+        "title": "Who did {what}, and when",
+        "kicker": "Docs · People",
+        "path": "/docs/audit-log/"
+    },
+    {
+        "slug": "backups",
+        "title": "Copies that {were tried}",
+        "kicker": "Docs · Databases",
+        "path": "/docs/backups/"
+    },
+    {
+        "slug": "cli",
+        "title": "{sudo} mario",
+        "kicker": "Docs · Use it",
+        "path": "/docs/cli/"
+    },
+    {
+        "slug": "configuration",
+        "title": "Every file, {in one place}",
+        "kicker": "Docs · Deep dive",
+        "path": "/docs/configuration/"
+    },
+    {
+        "slug": "connect",
+        "title": "Point your app {at it}",
+        "kicker": "Docs · Use it",
+        "path": "/docs/connect/"
+    },
+    {
+        "slug": "data",
+        "title": "Rows, structure, {diagram}, SQL",
+        "kicker": "Docs · Databases",
+        "path": "/docs/data/"
+    },
+    {
+        "slug": "databases",
+        "title": "A database, {ready to use}",
+        "kicker": "Docs · Databases",
+        "path": "/docs/databases/"
+    },
+    {
+        "slug": "docs",
+        "title": "The Mario documentation",
+        "kicker": "Docs",
+        "path": "/docs/"
+    },
+    {
+        "slug": "domains",
+        "title": "A certificate {for MariaDB}",
+        "kicker": "Docs · Run it",
+        "path": "/docs/domains/"
+    },
+    {
+        "slug": "email",
+        "title": "Email, for password resets and codes",
+        "kicker": "Docs · Run it",
+        "path": "/docs/email/"
+    },
+    {
+        "slug": "firewall",
+        "title": "Closed, {except for them}",
+        "kicker": "Docs · Run it",
+        "path": "/docs/firewall/"
+    },
+    {
+        "slug": "home",
+        "title": "Your own MariaDB. {Looked after.}",
+        "kicker": "Self-hosted database server",
+        "path": "/"
+    },
+    {
+        "slug": "how-it-works",
+        "title": "One server, {no magic}",
+        "kicker": "Docs · Start",
+        "path": "/docs/how-it-works/"
+    },
+    {
+        "slug": "limits",
+        "title": "One bad query {stops itself}",
+        "kicker": "Docs · Watch it",
+        "path": "/docs/limits/"
+    },
+    {
+        "slug": "local-demo",
+        "title": "Try it, {break it}",
+        "kicker": "Docs · Deep dive",
+        "path": "/docs/local-demo/"
+    },
+    {
+        "slug": "mirrors",
+        "title": "Yesterday’s data, {at hand}",
+        "kicker": "Docs · Databases",
+        "path": "/docs/mirrors/"
+    },
+    {
+        "slug": "monitor",
+        "title": "Which query, {since when}",
+        "kicker": "Docs · Watch it",
+        "path": "/docs/monitor/"
+    },
+    {
+        "slug": "notifications",
+        "title": "Told when it matters, {where you look}",
+        "kicker": "Docs · Watch it",
+        "path": "/docs/notifications/"
+    },
+    {
+        "slug": "performance",
+        "title": "Set for {this server}",
+        "kicker": "Docs · Run it",
+        "path": "/docs/performance/"
+    },
+    {
+        "slug": "problems",
+        "title": "It finds {your N+1}",
+        "kicker": "Docs · Watch it",
+        "path": "/docs/problems/"
+    },
+    {
+        "slug": "quickstart",
+        "title": "From a fresh server to {your first database}",
+        "kicker": "Docs · Start",
+        "path": "/docs/quickstart/"
+    },
+    {
+        "slug": "security",
+        "title": "Layers, {not luck}",
+        "kicker": "Docs · Run it",
+        "path": "/docs/security/"
+    },
+    {
+        "slug": "single-sign-on",
+        "title": "One account, {same door}",
+        "kicker": "Docs · People",
+        "path": "/docs/single-sign-on/"
+    },
+    {
+        "slug": "transfers",
+        "title": "In, out, {on repeat}",
+        "kicker": "Docs · Databases",
+        "path": "/docs/transfers/"
+    },
+    {
+        "slug": "updates",
+        "title": "Updates {while you sleep}",
+        "kicker": "Docs · Run it",
+        "path": "/docs/updates/"
+    },
+    {
+        "slug": "users",
+        "title": "One role, {each database}",
+        "kicker": "Docs · People",
+        "path": "/docs/users/"
+    },
+    {
+        "slug": "whats-new",
+        "title": "Mario {1.0}",
+        "kicker": "Docs · Start",
+        "path": "/docs/whats-new/"
+    }
+]

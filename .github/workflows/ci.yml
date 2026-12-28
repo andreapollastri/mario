@@ -1,0 +1,62 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  panel:
+    name: Panel
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - name: Style, OpenAPI and tests, against a real MariaDB
+        run: scripts/tests/panel.sh
+      - name: Security audit
+        run: docker run --rm --volume "$PWD:/mario" --entrypoint composer mario-test-panel audit --no-dev
+
+  scripts:
+    name: Server tools
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - name: Tests
+        run: python3 -B -m unittest discover -s scripts/tests -v
+      - name: ShellCheck
+        run: shellcheck -x --severity=warning scripts/*.sh scripts/mario scripts/mario-update scripts/mario-domains scripts/mario-firewall scripts/lib/*.sh scripts/tests/*.sh scripts/tests/*/*.sh demo/*.sh
+
+  docs:
+    name: Docs
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.5'
+          coverage: none
+      - name: Build, and check the links
+        run: php tools/docs-site/build.php
+      - name: The built pages are in the commit
+        run: git diff --exit-code --stat -- docs
+
+  install:
+    name: Install, update, move
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: On an Ubuntu 26.04 with systemd
+        run: scripts/tests/install.sh

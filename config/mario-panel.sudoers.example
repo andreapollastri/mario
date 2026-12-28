@@ -1,0 +1,30 @@
+# /etc/sudoers.d/mario-panel (mode 0440), written by scripts/lib/server.sh.
+# What the panel may ask for as root: these exact command lines, no wildcards (sudo matches the
+# arguments as written). What changes from time to time, such as a domain or a setting, is never an
+# argument: the panel writes it on standard input, and the command checks it again.
+
+Cmnd_Alias MARIO_UPDATE = /usr/local/bin/mario update status, \
+                          /usr/local/bin/mario update check, \
+                          /usr/local/bin/mario update start, \
+                          /usr/local/bin/mario update start --force, \
+                          /usr/local/bin/mario update channel stable, \
+                          /usr/local/bin/mario update channel beta, \
+                          /usr/local/bin/mario update auto on, \
+                          /usr/local/bin/mario update auto off, \
+                          /usr/local/bin/mario update system-start, \
+                          /usr/local/bin/mario update mariadb-start, \
+                          /usr/local/bin/mario update system-auto on, \
+                          /usr/local/bin/mario update system-auto off
+
+Cmnd_Alias MARIO_DOMAINS = /usr/local/bin/mario domains status, \
+                           /usr/local/bin/mario domains start
+
+Cmnd_Alias MARIO_TUNE = /usr/local/bin/mario tune status, \
+                        /usr/local/bin/mario tune configure, \
+                        /usr/local/bin/mario tune restart
+
+Cmnd_Alias MARIO_FIREWALL = /usr/local/bin/mario firewall sync, \
+                            /usr/local/bin/mario firewall on, \
+                            /usr/local/bin/mario firewall off
+
+www-data ALL=(root) NOPASSWD: MARIO_UPDATE, MARIO_DOMAINS, MARIO_TUNE, MARIO_FIREWALL

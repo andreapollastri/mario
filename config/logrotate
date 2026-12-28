@@ -1,0 +1,36 @@
+# Written by Mario.
+/var/log/mariadb/error.log {
+    weekly
+    rotate 8
+    size 10M
+    missingok
+    notifempty
+    compress
+    delaycompress
+    create 0640 mysql www-data
+    su mysql www-data
+    sharedscripts
+    postrotate
+        mariadb-admin --protocol=socket -u root flush-error-log 2>/dev/null || true
+    endscript
+}
+
+/var/log/mario-update.log /var/log/mario-domains.log /var/log/mario-packages.log {
+    monthly
+    rotate 6
+    missingok
+    notifempty
+    compress
+    create 0640 root root
+}
+
+/var/lib/mario/php-errors.log {
+    monthly
+    size 5M
+    rotate 3
+    missingok
+    notifempty
+    compress
+    copytruncate
+    su www-data www-data
+}

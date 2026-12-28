@@ -1,0 +1,13 @@
+# Written by Mario: it is overwritten by its updates.
+PATH=/usr/local/sbin:/usr/local/bin:/sbin:/bin:/usr/sbin:/usr/bin
+SHELL=/bin/bash
+# Backups, mirrors, transfers, the monitor: everything the panel does by itself.
+* * * * * www-data php @PANEL@/artisan schedule:run >/dev/null 2>&1
+# The server: every package to its newest version, MariaDB included (SYSTEM_UPDATE in /etc/mario/update.env).
+0 2 * * * root /usr/local/bin/mario update system --auto >> /var/log/mario-update.log 2>&1
+# Mario: the newest build of its channel (AUTO_UPDATE in /etc/mario/update.env).
+30 2 * * * root /usr/local/bin/mario update apply --auto >> /var/log/mario-update.log 2>&1
+# The certificate Caddy renewed, for MariaDB.
+17 * * * * root /usr/local/bin/mario domains certificate >> /var/log/mario-domains.log 2>&1
+# The lists of addresses, in case the panel could not say so when one changed.
+* * * * * root /usr/local/bin/mario firewall sync >/dev/null 2>&1

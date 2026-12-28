@@ -1,0 +1,163 @@
+#!/usr/bin/env bash
+#
+# mario-firewall — opens the port of MariaDB only to the addresses in the lists of the databases.
+#
+# MariaDB already refuses everybody else (each user exists only from the listed addresses); with the
+# firewall on they do not even get an answer. Runs as root, as `mario firewall …`: from the panel
+# whenever a list changes, every minute in case something was missed, or by hand.
+#
+#   mario firewall status    what is open, and to whom, as JSON
+#   mario firewall on        hand the port to Mario
+#   mario firewall off       open it to everybody again
+#   mario firewall sync      the lists of the panel, now (nothing when it is off)
+#   mario firewall boot      the last rules, before the network is up (mario-firewall.service)
+#
+# It is one nftables table of its own, inet mario: the rules of ufw or anybody else are not touched,
+# and what they close stays closed. This server itself always gets in.
+#
+# shellcheck disable=SC2016  # the jq filters are in single quotes on purpose
+set -euo pipefail
+umask 022
+
+STATE_DIR=/var/lib/mario-firewall
+STATE=$STATE_DIR/state.json
+RULES=$STATE_DIR/rules.nft
+UNIT=/etc/systemd/system/mario-firewall.service
+MARIO=/usr/local/bin/mario
+
+[ "$(id -u)" = 0 ] || { echo "mario firewall must run as root (sudo)" >&2; exit 1; }
+
+now() { date -u +%Y-%m-%dT%H:%M:%SZ; }
+enabled() { [ -f "$STATE" ] && [ "$(jq -r '.enabled // false' "$STATE")" = true ]; }
+state_write() { # state_write JSON
+    mkdir -p "$STATE_DIR"; chmod 755 "$STATE_DIR"
+    printf '%s\n' "$1" > "$STATE.new"; chmod 644 "$STATE.new"; mv -f "$STATE.new" "$STATE"
+}
+
+# From the panel, sudo stays in the sandbox of PHP-FPM's service: start again outside of it.
+leave_sandbox() {
+    [ -z "${MARIO_FIREWALL_DETACHED:-}" ] && [ ! -w /etc ] || return 0
+    exec systemd-run --quiet --collect --wait --pipe --description "Mario firewall: $1" \
+        --setenv MARIO_FIREWALL_DETACHED=1 "$MARIO" firewall "$@"
+}
+
+# The lists come from the panel, which is not root: only addresses and numbers get through this.
+asked() {
+    local lists
+    lists=$("$MARIO" artisan mario:networks --json) || { echo "the panel does not answer: the rules stay as they are" >&2; return 1; }
+    jq -ce '{port: (.port | numbers | floor), open: (.open == true),
+             networks: [.networks[] | strings | select(test("^[0-9a-fA-F:.]+(/[0-9]{1,3})?$"))] | sort,
+             banned: [.banned[] | strings | select(test("^[0-9a-fA-F:.]+$"))] | sort} | select(.port > 0 and .port < 65536)' <<<"$lists" \
+        || { echo "the panel gave no list of addresses: the rules stay as they are" >&2; return 1; }
+}
+
+# rules JSON — the table for these lists
+rules() {
+    local port v4 v6 b4 b6
+    port=$(jq -r .port <<<"$1")
+    v4=$(jq -r '[.networks[] | select(contains(":") | not)] | join(", ")' <<<"$1")
+    v6=$(jq -r '[.networks[] | select(contains(":"))] | join(", ")' <<<"$1")
+    b4=$(jq -r '[.banned[] | select(contains(":") | not)] | join(", ")' <<<"$1")
+    b6=$(jq -r '[.banned[] | select(contains(":"))] | join(", ")' <<<"$1")
+    set_of() { # set_of NAME TYPE ELEMENTS
+        printf '    set %s {\n        type %s\n        flags interval\n        auto-merge\n%s    }\n' "$1" "$2" "${3:+        elements = { $3 \}$'\n'}"
+    }
+    echo "# Written by Mario (mario firewall)."
+    echo "table inet mario"
+    echo "delete table inet mario"
+    echo "table inet mario {"
+    set_of listed4 ipv4_addr "$v4"
+    set_of listed6 ipv6_addr "$v6"
+    set_of banned4 ipv4_addr "$b4"
+    set_of banned6 ipv6_addr "$b6"
+    cat <<EOT
+    chain input {
+        type filter hook input priority -10; policy accept;
+        tcp dport != $port accept
+        iif lo accept
+        # A connection that is open stays: the panel closes it in MariaDB when it has to.
+        ct state established,related accept
+        ip saddr @listed4 accept
+        ip6 saddr @listed6 accept
+        ip saddr @banned4 counter drop
+        ip6 saddr @banned6 counter drop
+$(if [ "$(jq -r .open <<<"$1")" = true ]; then echo '        accept'; else echo '        counter drop'; fi)
+    }
+}
+EOT
+}
+
+apply() { # apply JSON
+    local tmp; tmp=$(mktemp "$STATE_DIR/.rules.XXXXXX")
+    rules "$1" > "$tmp"
+    nft -f "$tmp" || { rm -f "$tmp"; echo "nftables does not accept the rules" >&2; return 1; }
+    mv -f "$tmp" "$RULES"
+}
+
+cmd_status() {
+    [ -f "$STATE" ] && cat "$STATE" || echo '{"enabled":false}'
+}
+
+cmd_on() {
+    local lists
+    command -v nft >/dev/null 2>&1 || { DEBIAN_FRONTEND=noninteractive apt-get install -y -q nftables >/dev/null || { echo "nftables could not be installed" >&2; exit 1; }; }
+    lists=$(asked) || exit 1
+    mkdir -p "$STATE_DIR"
+    apply "$lists" || exit 1
+    cat > "$UNIT" <<EOT
+# Written by Mario (mario firewall): the last rules, before the network is up.
+[Unit]
+Description=Mario firewall
+DefaultDependencies=no
+After=local-fs.target
+Before=network-pre.target
+Wants=network-pre.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/nft -f $RULES
+
+[Install]
+WantedBy=multi-user.target
+EOT
+    systemctl daemon-reload
+    systemctl enable --now mario-firewall.service >/dev/null 2>&1 || true
+    state_write "$(jq -c --arg t "$(now)" '. + {enabled: true, synced_at: $t}' <<<"$lists")"
+    jq -r '"Port " + (.port | tostring) + (if .open then ": open to everybody, because a database is open to any address."
+        elif .networks == [] then ": only this server gets in, until a database lists an address."
+        else ": open to " + (.networks | length | tostring) + (if (.networks | length) == 1 then " address or network" else " addresses and networks" end) + ", and to nobody else." end)' <<<"$lists"
+}
+
+cmd_off() {
+    nft delete table inet mario 2>/dev/null || true
+    systemctl disable --now mario-firewall.service >/dev/null 2>&1 || true
+    rm -f "$UNIT" "$RULES"
+    systemctl daemon-reload
+    state_write '{"enabled":false}'
+    echo "The firewall of Mario is off: MariaDB itself still refuses who is not in the lists."
+}
+
+cmd_sync() {
+    local lists
+    enabled || return 0
+    lists=$(asked) || exit 1
+    # The same lists, and the table is there: nothing to do.
+    if [ "$(jq -cS '{port, open, networks, banned}' "$STATE")" != "$(jq -cS . <<<"$lists")" ] || ! nft list table inet mario >/dev/null 2>&1; then
+        apply "$lists" || exit 1
+    fi
+    state_write "$(jq -c --arg t "$(now)" '. + {enabled: true, synced_at: $t}' <<<"$lists")"
+}
+
+command=${1:-status}
+if [ "$command" != status ]; then leave_sandbox "$@"; fi
+# One at a time: two lists saved together end with the newest.
+if [ "$command" != status ]; then exec 8>/run/lock/mario-firewall.lock; flock -w 30 8 || { echo "another change of the firewall is running" >&2; exit 1; }; fi
+case "$command" in
+    status) cmd_status ;;
+    on) cmd_on ;;
+    off) cmd_off ;;
+    sync) cmd_sync ;;
+    boot) if [ -f "$RULES" ]; then nft -f "$RULES"; fi ;;
+    *) sed -n '3,18p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2 ;;
+esac

@@ -1,0 +1,63 @@
+# Mario
+
+> Mario is an open-source (MIT), self-hosted MariaDB server with a web panel and a JSON API, for one Ubuntu 26.04 machine (andreapollastri/mario). MariaDB comes from Ubuntu’s archive; Caddy gets the certificates, for the panel and for MariaDB; a Laravel panel and an API (Sanctum tokens, OpenAPI spec) manage databases, their users with one scope per database, and the addresses each database accepts. Scheduled copies with restore tests, here and on S3 or SFTP; read-only mirrors that freeze when the source loses data; imports from and exports to other MariaDB and MySQL servers; anonymized copies; a data browser with structure editor, diagram and SQL console; a monitor that finds N+1 queries, missing indexes and SQL injection in what applications really send; limits, alerts, an audit log; automatic tuning with swap that grows and shrinks; nightly updates of Mario, MariaDB and the server, with a rollback. A `mario` CLI runs on the server. Version 1.0.0.
+
+Install: `curl -fsSL https://raw.githubusercontent.com/andreapollastri/mario/main/scripts/autoinstall.sh | sudo bash` on a fresh Ubuntu 26.04 server, with DNS pointing at it. The whole documentation as one text file: https://mario.web.ap.it/llms-full.txt
+
+## Start
+
+- [Documentation](https://mario.web.ap.it/docs/): The Mario documentation: install your own MariaDB server on one Ubuntu machine, run it from a panel, decide who connects and from where, keep copies that were tried, and find what is wrong in your queries.
+- [Quickstart](https://mario.web.ap.it/docs/quickstart/): Install Mario on a fresh Ubuntu 26.04 server: the DNS records, one command, what it asks, what it sets up and where, and the first database.
+- [How it works](https://mario.web.ap.it/docs/how-it-works/): The pieces of a Mario server: MariaDB reached directly, Caddy for certificates and the panel, a Laravel panel with an API, a few root tools, and what each one may do.
+- [What’s new](https://mario.web.ap.it/docs/whats-new/): What is in Mario 1.0: a MariaDB server with a panel and an API, access by address, copies that are tried, mirrors, anonymization, a monitor that finds N+1 queries, and a server that tunes and updates itself.
+
+## Databases
+
+- [Databases](https://mario.web.ap.it/docs/databases/): Create MariaDB databases with their user and copies in one form, set size limits, duplicate them with or without personal data, adopt the ones already on the server, and delete them safely.
+- [Users and addresses](https://mario.web.ap.it/docs/access/): Who connects to a MariaDB database and from where: IP allowlists per database, database users with one scope per database, limits on connections and queries, TLS, passwords, locking.
+- [The data browser](https://mario.web.ap.it/docs/data/): Browse and edit MariaDB rows in the panel: search and filters, foreign keys you can follow, JSON and binary cells, CSV import and export, a structure editor, an ER diagram and an SQL console.
+- [Backups](https://mario.web.ap.it/docs/backups/): Scheduled MariaDB backups with retention by rule, sent to S3 or SFTP, each one restored to prove it works; restore a whole database, some tables, or into a new one; download and upload dumps.
+- [Mirrors](https://mario.web.ap.it/docs/mirrors/): Read-only MariaDB databases that refresh themselves on a schedule from another database, here or on another server, keep a history, can replace personal data, and freeze when the source loses its rows.
+- [Transfers](https://mario.web.ap.it/docs/transfers/): Import databases from other MariaDB and MySQL servers — RDS, Cloud SQL, a managed database, an old VPS — and export to them, once or on a schedule, from one minute to a year.
+- [Anonymization](https://mario.web.ap.it/docs/anonymization/): Replace personal data in copies, mirrors, exports and duplicates of a MariaDB database: proposals by column, invented values in seventy languages, the same value always becoming the same one, relations intact.
+
+## Watch it
+
+- [Monitor](https://mario.web.ap.it/docs/monitor/): See what a MariaDB server is doing: slow queries grouped by shape with their plan, live queries and locks, processor, memory and connections over time, refused sign-ins, the error log.
+- [Problems: N+1, indexes, injections](https://mario.web.ap.it/docs/problems/): Mario records the queries of an application and finds N+1 queries, missing indexes, writes one row at a time, SQL injection and passwords in clear, with the fix; a nightly checkup looks at structure, access and copies.
+- [Limits and alerts](https://mario.web.ap.it/docs/limits/): Keep one application from taking the whole MariaDB server: connections and queries per user, queries that are stopped, idle transactions, size limits, API rate limits, and the thresholds of the alerts.
+- [Notifications](https://mario.web.ap.it/docs/notifications/): What Mario tells you and where: the bell of the panel, email, signed webhooks, Slack, Discord and Telegram; failed backups, slow queries, N+1, injections, full disks, updates and refused sign-ins.
+
+## Use it
+
+- [Connect your apps](https://mario.web.ap.it/docs/connect/): Connect Laravel, PHP, Node.js, Python, the command line and desktop clients to a Mario database: host, port 3306, TLS with a certificate that can be checked, and what the errors mean.
+- [The API](https://mario.web.ap.it/docs/api/): A JSON API for a MariaDB server: provision a database with its user, addresses and copies in one call, tokens limited by address, database and rate, long work as tasks, and an OpenAPI spec with a hundred endpoints.
+- [The CLI](https://mario.web.ap.it/docs/cli/): Reference of the mario command on the server: status, admins, API tokens, account sync, checkup, updates of Mario, MariaDB and Ubuntu, domains, tuning and firewall.
+
+## People
+
+- [People and roles](https://mario.web.ap.it/docs/users/): Admins and users of the Mario panel: one role on each database — viewer with anonymized data, viewer, editor, manager — accounts by link, from the API and from single sign-on.
+- [Sign-in and 2FA](https://mario.web.ap.it/docs/account/): Sign in to the Mario panel with a passkey, single sign-on or a password and a second factor: authenticator app, security key or code by email; recovery codes and password resets.
+- [Single sign-on](https://mario.web.ap.it/docs/single-sign-on/): Sign in to Mario with Checkin, Microsoft Entra ID, Google, Okta, Keycloak, Authentik, Pocket ID, Zitadel or any OpenID Connect provider: who gets in, with which role, and the second factor.
+- [Audit log](https://mario.web.ap.it/docs/audit-log/): Who signed in, who tried, and who changed what in Mario: filters, details, CSV export, and the rules that keep it within the GDPR.
+
+## Run it
+
+- [Performance and swap](https://mario.web.ap.it/docs/performance/): How Mario tunes MariaDB by itself: buffer pool, connections, redo log and disk settings from the memory, processors and disk of the server, a safe and a fast profile, and swap that grows and shrinks.
+- [Updates](https://mario.web.ap.it/docs/updates/): How a Mario server updates itself: Mario by channel with a rollback, MariaDB within its long-term release after the copies finish, every Ubuntu package at night, and how to do each one by hand.
+- [Domains and certificates](https://mario.web.ap.it/docs/domains/): The two names of a Mario server, how MariaDB gets a Let’s Encrypt certificate that applications can check, how to move to another domain without downtime, and private networks.
+- [The firewall](https://mario.web.ap.it/docs/firewall/): How Mario keeps port 3306 closed to every address that no database lists, with an nftables table of its own that follows the panel, and blocks the addresses that keep guessing passwords.
+- [Email: SMTP, Resend, SES, Postmark, Mailgun](https://mario.web.ap.it/docs/email/): How the Mario panel sends email — SMTP, Resend, Amazon SES, Postmark, Mailgun, Cloudflare or sendmail — set in Settings → Email with a test message, or in panel/.env: password resets, codes by email and notifications.
+- [Security](https://mario.web.ap.it/docs/security/): The security model of a Mario server: layers around MariaDB, what the panel may run as root, where secrets are kept, uploaded dumps, and a checklist for the owner.
+
+## Deep dive
+
+- [Configuration](https://mario.web.ap.it/docs/configuration/): Every setting and file of a Mario server: panel/.env, /etc/mario, the MariaDB configuration files, state, logs and copies, and which ones you can change.
+- [Try it on your laptop](https://mario.web.ap.it/docs/local-demo/): Run the whole Mario panel on your computer with Docker: MariaDB, sample databases with their traffic, copies on an SFTP server, problems to find, in one container.
+
+## Elsewhere
+
+- [Source and README](https://github.com/andreapollastri/mario): Mario on GitHub
+- [Changelog](https://github.com/andreapollastri/mario/blob/main/CHANGELOG.md)
+- [Johnny](https://johnny.web.ap.it/): the same idea for S3 storage
+- [MariaDB](https://mariadb.org/): the database underneath

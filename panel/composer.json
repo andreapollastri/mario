@@ -1,0 +1,100 @@
+{
+    "$schema": "https://getcomposer.org/schema.json",
+    "name": "andreapollastri/mario-panel",
+    "type": "project",
+    "description": "Web panel and API for Mario: MariaDB databases, users, IP allowlists, backups, mirrors and a data editor.",
+    "keywords": [
+        "mariadb",
+        "mysql",
+        "database",
+        "laravel",
+        "backup"
+    ],
+    "license": "MIT",
+    "require": {
+        "php": "^8.5",
+        "ext-pdo_mysql": "*",
+        "ext-zip": "*",
+        "ext-zlib": "*",
+        "aws/aws-sdk-php": "^3.399",
+        "fakerphp/faker": "^1.23",
+        "firebase/php-jwt": "^7.0",
+        "laravel/fortify": "^1.41",
+        "laravel/framework": "^13.35",
+        "laravel/sanctum": "^4.3.3",
+        "laravel/tinker": "^3.0",
+        "resend/resend-php": "^1.20",
+        "symfony/http-client": "^8.2",
+        "symfony/mailgun-mailer": "^8.2",
+        "symfony/postmark-mailer": "^8.2"
+    },
+    "require-dev": {
+        "laravel/pail": "^1.2.5",
+        "laravel/pint": "^1.32",
+        "mockery/mockery": "^1.6.15",
+        "nunomaduro/collision": "^8.9",
+        "phpunit/phpunit": "^13.4"
+    },
+    "autoload": {
+        "psr-4": {
+            "App\\": "app/",
+            "Database\\Factories\\": "database/factories/",
+            "Database\\Seeders\\": "database/seeders/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "Tests\\": "tests/"
+        }
+    },
+    "scripts": {
+        "setup": [
+            "composer install",
+            "@php -r \"file_exists('.env') || copy('.env.example', '.env');\"",
+            "@php artisan key:generate",
+            "@php artisan migrate --force"
+        ],
+        "dev": [
+            "Composer\\Config::disableProcessTimeout",
+            "@php artisan serve"
+        ],
+        "test": [
+            "@php artisan config:clear --ansi",
+            "@php artisan test"
+        ],
+        "post-autoload-dump": [
+            "Illuminate\\Foundation\\ComposerScripts::postAutoloadDump",
+            "@php artisan package:discover --ansi"
+        ],
+        "post-update-cmd": [
+            "@php artisan vendor:publish --tag=laravel-assets --ansi --force"
+        ],
+        "post-root-package-install": [
+            "@php -r \"file_exists('.env') || copy('.env.example', '.env');\""
+        ],
+        "post-create-project-cmd": [
+            "@php artisan key:generate --ansi",
+            "@php -r \"file_exists('database/database.sqlite') || touch('database/database.sqlite');\"",
+            "@php artisan migrate --graceful --ansi"
+        ],
+        "pre-package-uninstall": [
+            "Illuminate\\Foundation\\ComposerScripts::prePackageUninstall"
+        ]
+    },
+    "extra": {
+        "laravel": {
+            "dont-discover": []
+        }
+    },
+    "config": {
+        "optimize-autoloader": true,
+        "preferred-install": "dist",
+        "sort-packages": true,
+        "allow-plugins": {
+            "pestphp/pest-plugin": true,
+            "php-http/discovery": true
+        }
+    },
+    "minimum-stability": "stable",
+    "prefer-stable": true
+}

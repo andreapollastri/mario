@@ -1,0 +1,74 @@
+#!/usr/bin/env bash
+#
+# mario — the command line of Mario on its server.
+#
+#   mario status                        MariaDB, the panel, the domains and the updates, at a glance
+#
+#   mario admin EMAIL                   an admin of the panel, or a new password for one: it is asked,
+#                                       and made when left empty
+#   mario token EMAIL [options]         an API token: --name=NAME, --read-only, --from=ADDRESS,
+#                                       --database=NAME, --per-minute=N, --days=N
+#   mario sync                          the accounts of MariaDB as the panel wants them
+#   mario checkup [DATABASE]            look for problems now
+#   mario artisan …                     any other command of the panel
+#
+#   mario update …                      Mario, MariaDB and the server: check, apply, system, mariadb,
+#                                       channel, auto, status        (mario update help)
+#   mario domains …                     the names of the database and of the panel: status, set
+#   mario tune …                        MariaDB and the swap for this server: status, apply, set
+#   mario firewall …                    the port of MariaDB: status, on, off
+#
+# From anywhere, as root (sudo). The panel runs a few of these itself: see /etc/sudoers.d/mario-panel.
+#
+set -euo pipefail
+
+SHARE=/usr/local/share/mario
+repo() { tr -d '[:space:]' 2>/dev/null < /etc/mario/repo.path || true; }
+
+usage() { awk 'NR > 2 && !/^#/ { exit } NR > 2' "$0" | sed 's/^# \{0,1\}//'; }
+root() { [ "$(id -u)" = 0 ] || { echo "mario $1 must run as root: sudo mario $1" >&2; exit 1; }; }
+
+# artisan ARGS… — the panel's own commands, as the account PHP runs with
+artisan() {
+    local panel; panel="$(repo)/panel"
+    [ -f "$panel/artisan" ] || { echo "the panel is not installed on this server" >&2; return 1; }
+    cd /
+    if [ "$(id -un)" = www-data ]; then php "$panel/artisan" "$@"; else sudo -u www-data php "$panel/artisan" "$@"; fi
+}
+
+line() { printf '%-11s %s\n' "$1" "$2"; }
+
+status() {
+    local update domains tune version
+    update=$(cat /var/lib/mario-update/state.json 2>/dev/null || echo '{}')
+    domains=$(bash "$SHARE/mario-domains" status 2>/dev/null || echo '{}')
+    tune=$(cat /var/lib/mario-tune/state.json 2>/dev/null || echo '{}')
+    line Mario "$(cat "$SHARE/VERSION" 2>/dev/null || echo '?')$(jq -r 'if .update_available then "  (" + .target + " is available: sudo mario update apply)" else "" end' <<<"$update")"
+    if version=$(mariadb --protocol=socket -u root -N -B -e 'SELECT VERSION()' 2>/dev/null); then
+        line MariaDB "$version, $(mariadb --protocol=socket -u root -N -B -e "SHOW GLOBAL STATUS LIKE 'Threads_connected'" | cut -f2) connections"
+    else
+        line MariaDB "does not answer: journalctl -u mariadb"
+    fi
+    line Database "$(jq -r '(.database.domain // "no domain") + (if .certificate then "  (certificate until " + (.certificate.ends_at[0:10]) + (if .certificate.public then ")" else ", not a public one)" end) else "" end)' <<<"$domains")"
+    line Panel "$(jq -r 'if (.panel.domain // "") != "" then "https://" + .panel.domain else "no domain" end' <<<"$domains")$(artisan about --only=environment >/dev/null 2>&1 || echo '  (does not start: sudo mario artisan about)')"
+    line Server "$(jq -r 'if .server then ((.server.ram / 1073741824 * 10 | round / 10 | tostring) + " GB, " + (.server.cpus | tostring) + " CPU; " + ((.settings.innodb_buffer_pool_size // 0) / 1048576 | round | tostring) + " MB for the data in memory" + (if (.restart_needed | length) > 0 then "; restart MariaDB for the rest: sudo mario tune apply --restart" else "" end)) else "not tuned yet: sudo mario tune apply" end' <<<"$tune")"
+    line Firewall "$(bash "$SHARE/mario-firewall" status | jq -r 'if .enabled then (if .open then "on, open to any address because a database is" elif .networks == [] then "on, only this server gets in" else "on, for " + (.networks | length | tostring) + (if (.networks | length) == 1 then " address or network" else " addresses and networks" end) end) else "off (sudo mario firewall on)" end')"
+    line Disk "$(df -h --output=avail,size "$(mariadb --protocol=socket -u root -N -B -e 'SELECT @@datadir' 2>/dev/null || echo /)" | tail -n1 | awk '{print $1 " free of " $2}')"
+}
+
+command=${1:-help}; shift || true
+case "$command" in
+    status) root status; status ;;
+    admin) root admin; artisan mario:admin "$@" ;;
+    token) root token; artisan mario:api-token "$@" ;;
+    sync) root sync; artisan mario:sync "$@" ;;
+    checkup) root checkup; artisan mario:checkup "$@" ;;
+    artisan) artisan "$@" ;;
+    update) exec bash "$SHARE/mario-update" "$@" ;;
+    domains) exec bash "$SHARE/mario-domains" "$@" ;;
+    firewall) exec bash "$SHARE/mario-firewall" "$@" ;;
+    tune) exec python3 "$SHARE/mario-tune" "$@" ;;
+    version|--version|-V) cat "$SHARE/VERSION" ;;
+    help|--help|-h) usage ;;
+    *) usage >&2; exit 2 ;;
+esac

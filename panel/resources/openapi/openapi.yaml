@@ -1,0 +1,1292 @@
+openapi: 3.0.3
+info:
+  title: Mario API
+  version: 1.0.0
+  description: |
+    JSON API of the Mario panel: MariaDB databases, their users and the addresses they accept, copies
+    and restores, mirrors, transfers, the data itself, and the accounts of the panel.
+
+    **Sign in.** Every request needs a token: create one in the panel under **Settings → API tokens**,
+    or on the server with `sudo mario token you@example.com`. Send it as `Authorization: Bearer <token>`,
+    with `Accept: application/json`.
+
+    **What a token may do.** What its owner may do in the panel, within the limits of the token: only
+    reading, only from some addresses, only on some databases, until a date. A database the token or
+    its owner cannot reach answers `404`.
+
+    **Long work** (copies, restores, duplicates, mirrors, transfers) runs in the background: the
+    answer is `202` with a `task`. Ask `GET /api/tasks/{id}` until its `status` is `completed`,
+    `failed` or `cancelled`; `output` says what it made, such as the `backup_id`.
+
+    **Conventions.** Answers hold `{"data": …}`; errors `{"message": "…"}`, and `errors` by field with
+    `422`. `401`: no valid token. `403`: not allowed. `404`: not there. `422` also says what MariaDB
+    refused, and why. Sizes are bytes, dates ISO 8601, lists of copies and tasks come in pages (`page`,
+    `per` up to 200). `429`: more requests in a minute than the token may make, 600 unless it says
+    otherwise.
+
+servers:
+  - url: /
+    description: This panel
+
+security:
+  - token: []
+
+tags:
+  - name: Databases
+  - name: Access
+    description: The addresses a database accepts, and the users of MariaDB
+  - name: Copies
+    description: Copies on this server, at S3 or on an SFTP server; the schedule; restores
+  - name: Mirrors
+    description: Read-only databases, filled again on a schedule from a database here or elsewhere
+  - name: Transfers
+    description: Import from and export to other MariaDB and MySQL servers, once or on an interval
+  - name: Data
+    description: Tables, rows and SQL
+  - name: Monitor
+    description: Problems found in the queries, N+1 and unsafe ones included; slow queries; recordings; live connections; limits
+  - name: Anonymization
+    description: What takes the place of personal data in anonymized copies
+  - name: Tasks
+    description: The work in the background
+  - name: Connections
+    description: Other database servers, and the S3 and SFTP destinations of the copies (admins)
+  - name: Panel
+    description: The server, and the accounts of the panel (admins)
+
+components:
+  securitySchemes:
+    token: { type: http, scheme: bearer }
+
+  parameters:
+    Database: { name: database, in: path, required: true, schema: { type: string }, example: shop }
+    ProblemState: { name: state, in: query, schema: { type: string, enum: [open, ignored, solved], default: open } }
+    ProblemLevel: { name: level, in: query, schema: { type: string, enum: [error, warning, info] } }
+    SlowDays: { name: days, in: query, schema: { type: integer, minimum: 1, maximum: 30, default: 7 } }
+    SlowSort: { name: sort, in: query, description: 'By time in all, how many times, the slowest run, or rows read', schema: { type: string, enum: [time, calls, slowest, rows], default: time } }
+    SlowLimit: { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 500, default: 100 } }
+    Table: { name: table, in: path, required: true, schema: { type: string }, example: customers }
+    Backup: { name: backup, in: path, required: true, schema: { type: integer } }
+    DbUser: { name: dbUser, in: path, required: true, description: The name of the user, schema: { type: string }, example: shop_app }
+    Task: { name: task, in: path, required: true, schema: { type: integer } }
+    Connection: { name: connection, in: path, required: true, schema: { type: integer } }
+    Sync: { name: sync, in: path, required: true, schema: { type: integer } }
+    User: { name: user, in: path, required: true, schema: { type: integer } }
+    Page: { name: page, in: query, schema: { type: integer, default: 1 } }
+    Per: { name: per, in: query, schema: { type: integer, default: 50, maximum: 200 } }
+
+  responses:
+    Task:
+      description: Started in the background
+      content:
+        application/json:
+          schema: { type: object, properties: { task: { $ref: '#/components/schemas/Task' } } }
+    Gone: { description: 'Done, without a body' }
+    NotFound: { description: 'Not there, or not within reach of this token', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+    File: { description: The file, content: { application/octet-stream: { schema: { type: string, format: binary } } } }
+    Invalid:
+      description: Something in the request does not work
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+
+  schemas:
+    Error:
+      type: object
+      properties:
+        message: { type: string }
+        errors: { type: object, additionalProperties: { type: array, items: { type: string } } }
+    Scope:
+      type: string
+      enum: [read, append, write, full]
+      description: '`read` reads; `append` also adds rows; `write` also changes and deletes them; `full` also changes the tables.'
+    Role:
+      type: string
+      enum: [anonymized, viewer, editor, manager]
+      description: '`anonymized` sees the data with personal data replaced; `viewer` the data; `editor` changes rows; `manager` everything on that database.'
+    Access:
+      type: string
+      enum: [none, list, any]
+      description: '`none`: this server only; `list`: the addresses in `networks`; `any`: from anywhere.'
+    Networks:
+      type: array
+      description: Addresses and networks, IPv4 and IPv6. When writing, plain texts work too.
+      items:
+        oneOf:
+          - { type: string, example: 203.0.113.0/24 }
+          - type: object
+            properties: { network: { type: string, example: 203.0.113.7 }, note: { type: string, nullable: true, example: Office } }
+    Database:
+      type: object
+      properties:
+        name: { type: string, example: shop }
+        kind: { type: string, enum: [database, mirror] }
+        note: { type: string, nullable: true }
+        size: { type: integer }
+        size_limit: { type: integer, nullable: true }
+        over_limit: { type: boolean, description: 'Over its limit: rows can be read and deleted, not added.' }
+        tables: { type: integer }
+        rows: { type: integer, description: As the server estimates them }
+        access: { $ref: '#/components/schemas/Access' }
+        networks: { $ref: '#/components/schemas/Networks' }
+        measured_at: { type: string, format: date-time, nullable: true }
+        created_at: { type: string, format: date-time }
+    NewDatabase:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string, pattern: '^[a-z0-9][a-z0-9_-]{0,62}$', example: shop }
+        note: { type: string, nullable: true }
+        collation: { type: string, nullable: true, description: The default one is utf8mb4_uca1400_ai_ci }
+        size_limit: { type: integer, minimum: 1048576, nullable: true }
+        access: { $ref: '#/components/schemas/Access' }
+        networks: { $ref: '#/components/schemas/Networks' }
+    NewDbUser:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string, pattern: '^[A-Za-z0-9][A-Za-z0-9_.-]{0,31}$', example: shop_app }
+        password: { type: string, minLength: 12, description: 'Left out, one is made. It is in the answer, once.' }
+        databases: { type: object, additionalProperties: { $ref: '#/components/schemas/Scope' }, example: { shop: full, blog: read } }
+        all_scope: { allOf: [{ $ref: '#/components/schemas/Scope' }], nullable: true, description: 'The same scope on every database, also the ones to come (admins)' }
+        note: { type: string, nullable: true }
+        require_tls: { type: boolean, description: Refuse connections that are not encrypted }
+        max_connections: { type: integer, nullable: true }
+        max_statement_seconds: { type: number, nullable: true, description: MariaDB stops its queries after this long }
+        max_queries_per_hour: { type: integer, nullable: true }
+        max_updates_per_hour: { type: integer, nullable: true }
+        max_connections_per_hour: { type: integer, nullable: true }
+        locked: { type: boolean }
+    DbUser:
+      type: object
+      properties:
+        name: { type: string }
+        note: { type: string, nullable: true }
+        require_tls: { type: boolean }
+        max_connections: { type: integer, nullable: true }
+        max_statement_seconds: { type: number, nullable: true, description: MariaDB stops its queries after this long }
+        max_queries_per_hour: { type: integer, nullable: true }
+        max_updates_per_hour: { type: integer, nullable: true }
+        max_connections_per_hour: { type: integer, nullable: true }
+        locked: { type: boolean }
+        all_databases: { allOf: [{ $ref: '#/components/schemas/Scope' }], nullable: true }
+        databases: { type: object, additionalProperties: { $ref: '#/components/schemas/Scope' } }
+        password_changed_at: { type: string, format: date-time, nullable: true }
+        created_at: { type: string, format: date-time }
+    Login:
+      type: object
+      description: What an application needs to connect. The password is shown only here.
+      properties:
+        host: { type: string, example: db.example.com }
+        port: { type: integer, example: 3306 }
+        username: { type: string }
+        password: { type: string }
+        tls: { type: boolean }
+        database: { type: string }
+    Rule:
+      type: object
+      required: [every, keep_days]
+      properties:
+        every: { type: string, enum: [hourly, 6h, 12h, daily, weekly] }
+        at: { type: string, example: '04:00' }
+        day: { type: integer, minimum: 1, maximum: 7, description: 'Weekly: 1 is Monday' }
+        keep_days: { type: integer, minimum: 1, maximum: 3650 }
+    BackupPlan:
+      type: object
+      properties:
+        enabled: { type: boolean }
+        rules: { type: array, maxItems: 6, items: { $ref: '#/components/schemas/Rule' } }
+        verify: { type: boolean, description: Restore each copy in a throwaway database to prove it works }
+        connection_id: { type: integer, nullable: true, description: An S3 or SFTP connection (admins) }
+        remote_keep_days: { type: integer, nullable: true, description: 'Left out, as long as the rule says' }
+        keep_local: { type: boolean, description: Also keep the copy on this server }
+        next_run_at: { type: string, format: date-time, nullable: true, readOnly: true }
+    Backup:
+      type: object
+      properties:
+        id: { type: integer }
+        database: { type: string }
+        kind: { type: string, enum: [manual, scheduled, mirror, safety, upload, found] }
+        file_name: { type: string }
+        size: { type: integer }
+        raw_size: { type: integer, nullable: true, description: Before compression }
+        rows: { type: integer, nullable: true }
+        sha256: { type: string, nullable: true }
+        note: { type: string, nullable: true }
+        anonymized: { type: boolean }
+        pinned: { type: boolean, description: Kept until somebody deletes it }
+        local: { type: boolean }
+        remote:
+          type: object
+          nullable: true
+          properties: { connection_id: { type: integer }, connection: { type: string }, path: { type: string }, expires_at: { type: string, format: date-time, nullable: true } }
+        remote_error: { type: string, nullable: true }
+        verified_at: { type: string, format: date-time, nullable: true }
+        verify_error: { type: string, nullable: true }
+        expires_at: { type: string, format: date-time, nullable: true }
+        created_at: { type: string, format: date-time }
+        tables: { type: object, nullable: true, additionalProperties: { type: integer }, description: Rows of each table; only when asking for one copy }
+    Mirror:
+      type: object
+      properties:
+        database: { type: string }
+        source: { type: string, example: shop on Old server }
+        source_database: { type: string, nullable: true }
+        connection_id: { type: integer, nullable: true }
+        remote_database: { type: string, nullable: true }
+        anonymize: { type: boolean }
+        enabled: { type: boolean }
+        rules: { type: array, items: { $ref: '#/components/schemas/Rule' } }
+        status: { type: string, nullable: true }
+        message: { type: string, nullable: true }
+        refreshed_at: { type: string, format: date-time, nullable: true }
+        next_run_at: { type: string, format: date-time, nullable: true }
+        frozen: { type: boolean, description: 'The source suddenly lost most of its data: the mirror waits for somebody to say it is right' }
+        frozen_reason: { type: string, nullable: true }
+    MirrorInput:
+      type: object
+      properties:
+        name: { type: string, description: 'The new database. Left out for a mirror of a database here, one is chosen' }
+        anonymize: { type: boolean }
+        rules: { type: array, items: { $ref: '#/components/schemas/Rule' }, description: keep_days is how long the history of the mirror is kept }
+    Sync:
+      type: object
+      properties:
+        id: { type: integer }
+        direction: { type: string, enum: [import, export] }
+        database: { type: string }
+        connection_id: { type: integer }
+        connection: { type: string }
+        remote_database: { type: string }
+        anonymize: { type: boolean }
+        interval_minutes: { type: integer }
+        enabled: { type: boolean }
+        next_run_at: { type: string, format: date-time, nullable: true }
+        last_task: { allOf: [{ $ref: '#/components/schemas/Task' }], nullable: true }
+    Transfer:
+      type: object
+      required: [direction, connection_id, remote_database]
+      properties:
+        direction: { type: string, enum: [import, export] }
+        connection_id: { type: integer, description: A MariaDB or MySQL server }
+        remote_database: { type: string }
+        database: { type: string, description: The database here. What it holds is replaced by an import; a copy is made first }
+        new_database: { type: string, description: 'Import into a database that does not exist yet, in place of `database`' }
+        anonymize: { type: boolean, description: 'Exports: replace personal data' }
+        tables_only: { type: boolean, description: 'Leave views, routines, triggers and events out' }
+    Task:
+      type: object
+      properties:
+        id: { type: integer }
+        kind: { type: string, enum: [backup, restore, verify, upload, mirror, copy, import, export] }
+        database: { type: string, nullable: true }
+        status: { type: string, enum: [pending, running, completed, failed, cancelled] }
+        step: { type: string, nullable: true }
+        message: { type: string, nullable: true, description: How it went }
+        bytes_done: { type: integer, nullable: true }
+        bytes_total: { type: integer, nullable: true }
+        percent: { type: integer, nullable: true }
+        output: { type: object, nullable: true, example: { backup_id: 42 } }
+        created_at: { type: string, format: date-time }
+        started_at: { type: string, format: date-time, nullable: true }
+        finished_at: { type: string, format: date-time, nullable: true }
+        log: { type: array, items: { type: string }, description: Only when asking for one task }
+    Connection:
+      type: object
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        provider: { type: string, example: sftp }
+        kind: { type: string, enum: [database, s3, sftp] }
+        location: { type: string }
+        endpoint: { type: string, nullable: true }
+        region: { type: string, nullable: true }
+        path: { type: string, nullable: true }
+        tls: { type: string, nullable: true }
+        encrypted_copies: { type: boolean }
+        checked_at: { type: string, format: date-time, nullable: true }
+        error: { type: string, nullable: true, description: What went wrong the last time it was tried }
+    ConnectionInput:
+      type: object
+      required: [provider, name, username]
+      properties:
+        provider: { type: string, description: One of `GET /api/providers` }
+        name: { type: string }
+        username: { type: string, description: 'The user, or the access key ID' }
+        password: { type: string, description: 'The password, or the secret access key. Left out when changing, it stays' }
+        host: { type: string, description: Database servers and SFTP }
+        port: { type: integer }
+        tls: { type: string, enum: ['verify', 'encrypt', 'off'], description: 'Database servers: check the certificate, only encrypt, or neither' }
+        private_key: { type: string, description: 'SFTP: in place of the password' }
+        path: { type: string, description: 'S3: the bucket, with a folder if you want one. SFTP: the folder' }
+        endpoint: { type: string, description: S3 }
+        region: { type: string, description: S3 }
+        path_style: { type: boolean, description: S3 }
+        crypt_password: { type: string, minLength: 12, description: Encrypt the copies before they leave. Set once }
+    User:
+      type: object
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        email: { type: string, format: email }
+        role: { type: string, enum: [admin, user] }
+        databases: { type: object, nullable: true, additionalProperties: { $ref: '#/components/schemas/Role' }, description: 'null for admins: they reach every database' }
+        created_at: { type: string, format: date-time }
+    Row:
+      type: object
+      properties:
+        key: { type: string, nullable: true, description: What to send back to change or delete this row }
+        values: { type: object, example: { id: 7, email: ada@example.com } }
+    Meta:
+      type: object
+      properties:
+        page: { type: integer }
+        per: { type: integer }
+        total: { type: integer, nullable: true }
+        more: { type: boolean }
+    RowSelector:
+      type: object
+      description: The row, by the `key` an earlier answer gave or by the values of its key.
+      properties:
+        key: { type: string }
+        where: { type: object, example: { id: 7 } }
+
+    Problem:
+      type: object
+      properties:
+        id: { type: integer }
+        database: { type: string, nullable: true, description: 'Null: of the whole server' }
+        group: { type: string, enum: [security, performance, reliability] }
+        kind: { type: string, example: n-plus-one }
+        level: { type: string, enum: [error, warning, info] }
+        title: { type: string, example: N+1 queries on customers }
+        detail: { type: string }
+        advice: { type: string, nullable: true }
+        data: { type: object, nullable: true, additionalProperties: true, description: 'What it is about: `sql`, `after` (the query before), `fix` (SQL that solves it)…' }
+        times: { type: integer }
+        first_at: { type: string, format: date-time }
+        last_at: { type: string, format: date-time }
+        ignored: { type: boolean }
+        resolved_at: { type: string, format: date-time, nullable: true }
+    SlowQuery:
+      type: object
+      properties:
+        database: { type: string }
+        digest: { type: string, description: Of the query without its values }
+        verb: { type: string, example: SELECT }
+        shape: { type: string, example: 'select * from `orders` where `status` = ?' }
+        user: { type: string, nullable: true }
+        calls: { type: integer }
+        total_ms: { type: number }
+        average_ms: { type: number }
+        max_ms: { type: number }
+        rows_examined: { type: integer }
+        rows_sent: { type: integer }
+        rows_affected: { type: integer }
+        first_at: { type: string }
+        last_at: { type: string }
+    Recording:
+      type: object
+      properties:
+        id: { type: integer }
+        seconds: { type: integer }
+        scheduled: { type: boolean }
+        statements: { type: integer }
+        requests: { type: integer, description: 'Connections or bursts of queries: a page of an application, usually' }
+        total_ms: { type: number }
+        truncated: { type: boolean, description: More queries than one recording keeps }
+        problems: { type: integer }
+        started_at: { type: string, format: date-time, nullable: true }
+        finished_at: { type: string, format: date-time, nullable: true }
+        findings: { type: array, items: { type: object, additionalProperties: true }, description: Of one recording only }
+        queries: { type: array, items: { type: object, additionalProperties: true }, description: Of one recording only }
+        busiest_requests: { type: array, items: { type: object, additionalProperties: true }, description: Of one recording only }
+    Process:
+      type: object
+      additionalProperties: true
+      properties:
+        id: { type: integer }
+        user: { type: string }
+        address: { type: string }
+        database: { type: string, nullable: true }
+        seconds: { type: number }
+        sql: { type: string, nullable: true }
+        transaction_seconds: { type: integer, nullable: true }
+    DatabaseLimits:
+      type: object
+      properties:
+        max_query_seconds: { type: integer, nullable: true, description: 'Queries of applications are stopped after this long. Null: never' }
+        max_idle_transaction_seconds: { type: integer, nullable: true, description: Transactions left open doing nothing are closed after this long }
+        record_every_hours: { type: integer, nullable: true, description: 'A minute of queries is recorded by itself, this often' }
+        alerts:
+          type: object
+          description: 'When to notify. Null: never'
+          properties:
+            slow_per_hour: { type: integer, nullable: true, description: Slow queries in an hour }
+            query_seconds: { type: integer, nullable: true, description: A query runs for more than this }
+            lock_seconds: { type: integer, nullable: true, description: A query waits for a lock for more than this }
+            connections: { type: integer, nullable: true, description: Connections at the same time }
+
+paths:
+  /api/me:
+    get:
+      tags: [Panel]
+      summary: Who this token is, and its limits
+      responses: { '200': { description: The account and the token } }
+
+  /api/databases:
+    get:
+      tags: [Databases]
+      summary: The databases this token reaches
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: '#/components/schemas/Database' } } } } } } }
+    post:
+      tags: [Databases]
+      summary: Create a database (admins)
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/NewDatabase' } } } }
+      responses:
+        '201': { description: Created, content: { application/json: { schema: { type: object, properties: { data: { $ref: '#/components/schemas/Database' } } } } } }
+        '422': { $ref: '#/components/responses/Invalid' }
+
+  /api/databases/provision:
+    post:
+      tags: [Databases]
+      summary: A database, its user, its addresses and its backups in one call (admins)
+      description: |
+        For deploys and scripts. The user gets the name of the database and a password made on the
+        spot, unless `user` says otherwise. `env` is ready for the `.env` of a Laravel application.
+        If the user cannot be made, no database is left behind. `MYSQL_ATTR_SSL_CA` turns encryption on:
+        with a certificate this server signed itself, it is where you put the file of the **Connect** tab.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/NewDatabase'
+                - type: object
+                  properties:
+                    user:
+                      type: object
+                      properties:
+                        name: { type: string }
+                        password: { type: string }
+                        scope: { $ref: '#/components/schemas/Scope' }
+                        require_tls: { type: boolean }
+                    backups: { type: boolean, default: true, description: The usual schedule of copies }
+            example: { name: shop, networks: [203.0.113.7], user: { name: shop_app } }
+      responses:
+        '201':
+          description: Everything is ready
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      database: { $ref: '#/components/schemas/Database' }
+                      user: { $ref: '#/components/schemas/DbUser' }
+                      connection: { $ref: '#/components/schemas/Login' }
+                      env: { type: object, additionalProperties: true, example: { DB_CONNECTION: mariadb, DB_HOST: db.example.com, DB_PORT: 3306, DB_DATABASE: shop, DB_USERNAME: shop_app, DB_PASSWORD: '…', MYSQL_ATTR_SSL_CA: /etc/ssl/certs/ca-certificates.crt } }
+                      backup_plan: { $ref: '#/components/schemas/BackupPlan' }
+        '422': { $ref: '#/components/responses/Invalid' }
+
+  /api/databases/{database}:
+    parameters: [{ $ref: '#/components/parameters/Database' }]
+    get:
+      tags: [Databases]
+      summary: One database
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: '#/components/schemas/Database' } } } } } }
+    patch:
+      tags: [Databases]
+      summary: Change the note, or the size limit (admins)
+      requestBody: { content: { application/json: { schema: { type: object, properties: { note: { type: string, nullable: true }, size_limit: { type: integer, nullable: true } } } } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: '#/components/schemas/Database' } } } } } }
+    delete:
+      tags: [Databases]
+      summary: Delete a database (admins)
+      description: With `backup=1`, a last copy is made first, in the background, and nothing is deleted if it fails.
+      parameters: [{ name: backup, in: query, schema: { type: boolean } }]
+      responses: { '202': { $ref: '#/components/responses/Task' }, '204': { $ref: '#/components/responses/Gone' } }
+
+  /api/databases/{database}/duplicate:
+    parameters: [{ $ref: '#/components/parameters/Database' }]
+    post:
+      tags: [Databases]
+      summary: Copy it into a new database (admins)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string, example: shop_staging }
+                anonymize: { type: boolean, description: Replace personal data }
+                access: { $ref: '#/components/schemas/Access' }
+                networks: { $ref: '#/components/schemas/Networks' }
+      responses: { '202': { $ref: '#/components/responses/Task' }, '422': { $ref: '#/components/responses/Invalid' } }
+
+  /api/databases/{database}/usage:
+    parameters: [{ $ref: '#/components/parameters/Database' }]
+    get:
+      tags: [Databases]
+      summary: Size, reads and writes over time, and who is connected
+      parameters: [{ name: range, in: query, schema: { type: string, enum: [24h, 3d, 7d, 30d], default: 24h } }]
+      responses: { '200': { description: 'size, totals, points and, for managers, connections' } }
+
+  /api/databases/{database}/access:
+    parameters: [{ $ref: '#/components/parameters/Database' }]
+    get:
+      tags: [Access]
+      summary: Who gets in, and from where
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      access: { $ref: '#/components/schemas/Access' }
+                      networks: { $ref: '#/components/schemas/Networks' }
+                      users: { type: object, additionalProperties: { $ref: '#/components/schemas/Scope' } }
+                      panel_users: { type: array, items: { type: object } }
+    put:
+      tags: [Access]
+      summary: Set the addresses this database accepts
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, properties: { access: { $ref: '#/components/schemas/Access' }, networks: { $ref: '#/components/schemas/Networks' } } }
+            example: { access: list, networks: [{ network: 203.0.113.7, note: Office }, '2001:db8::/48'] }
+      responses: { '200': { description: As `GET` }, '422': { $ref: '#/components/responses/Invalid' } }
+
+  /api/db-users:
+    get:
+      tags: [Access]
+      summary: The users of MariaDB
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: '#/components/schemas/DbUser' } } } } } } }
+    post:
+      tags: [Access]
+      summary: Create a user
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/NewDbUser' } } } }
+      responses:
+        '201': { description: Created, content: { application/json: { schema: { type: object, properties: { data: { $ref: '#/components/schemas/DbUser' }, connection: { $ref: '#/components/schemas/Login' } } } } } }
+        '422': { $ref: '#/components/responses/Invalid' }
+
+  /api/db-users/{dbUser}:
+    parameters: [{ $ref: '#/components/parameters/DbUser' }]
+    get:
+      tags: [Access]
+      summary: One user
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: '#/components/schemas/DbUser' } } } } } }
+    patch:
+      tags: [Access]
+      summary: Change the note, the limits, or lock it
+      requestBody: { content: { application/json: { schema: { type: object, properties: { note: { type: string, nullable: true }, require_tls: { type: boolean }, max_connections: { type: integer, nullable: true }, max_statement_seconds: { type: number, nullable: true }, max_queries_per_hour: { type: integer, nullable: true }, max_updates_per_hour: { type: integer, nullable: true }, max_connections_per_hour: { type: integer, nullable: true }, locked: { type: boolean }, all_scope: { $ref: '#/components/schemas/Scope' } } } } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: '#/components/schemas/DbUser' } } } } } }
+    delete:
+      tags: [Access]
+      summary: Delete a user, and close its connections
+      responses: { '204': { $ref: '#/components/responses/Gone' } }
+
+  /api/db-users/{dbUser}/grants:
+    parameters: [{ $ref: '#/components/parameters/DbUser' }]
+    put:
+      tags: [Access]
+      summary: Give exactly these databases, each with a scope
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [databases], properties: { databases: { type: object, additionalProperties: { $ref: '#/components/schemas/Scope' } } } }, example: { databases: { shop: write } } } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: '#/components/schemas/DbUser' } } } } } }
+        '422': { $ref: '#/components/responses/Invalid' }
+
+  /api/db-users/{dbUser}/password:
+    parameters: [{ $ref: '#/components/parameters/DbUser' }]
+    post:
+      tags: [Access]
+      summary: A new password
+      requestBody: { content: { application/json: { schema: { type: object, properties: { password: { type: string, minLength: 12, description: 'Left out, one is made' } } } } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: '#/components/schemas/DbUser' }, connection: { $ref: '#/components/schemas/Login' } } } } } }
+
+  /api/databases/{database}/backups:
+    parameters: [{ $ref: '#/components/parameters/Database' }]
+    get:
+      tags: [Copies]
+      summary: The copies of a database
+      parameters: [{ $ref: '#/components/parameters/Page' }, { $ref: '#/components/parameters/Per' }]
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: '#/components/schemas/Backup' } }, meta: { $ref: '#/components/schemas/Meta' } } } } } }
+    post:
+      tags: [Copies]
+      summary: Make a copy now
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                note: { type: string }
+                keep_days: { type: integer, description: 'Left out, it is kept until somebody deletes it' }
+                anonymize: { type: boolean }
+                verify: { type: boolean }
+                connection_id: { type: integer, description: Also send it to this S3 or SFTP connection (admins) }
+      responses: { '202': { $ref: '#/components/responses/Task' } }
+
+  /api/databases/{database}/backups/upload:
+    parameters:
+      - $ref: '#/components/parameters/Database'
+      - { name: name, in: query, schema: { type: string }, description: The name of the file }
+      - { name: note, in: query, schema: { type: string } }
+    put:
+      tags: [Copies]
+      summary: Upload a dump, as the body of the request
+      description: 'A `.sql` or `.sql.gz` file: `curl -T shop.sql.gz -H "Authorization: Bearer …" https://…/api/databases/shop/backups/upload`. It becomes a copy to restore; nothing in the database changes.'
+      requestBody: { required: true, content: { application/octet-stream: { schema: { type: string, format: binary } } } }
+      responses:
+        '201': { description: Received, content: { application/json: { schema: { type: object, properties: { data: { $ref: '#/components/schemas/Backup' } } } } } }
+        '422': { $ref: '#/components/responses/Invalid' }
+    post:
+      tags: [Copies]
+      summary: Upload a dump, as a form
+      requestBody: { required: true, content: { multipart/form-data: { schema: { type: object, properties: { file: { type: string, format: binary } } } } } }
+      responses:
+        '201': { description: Received, content: { application/json: { schema: { type: object, properties: { data: { $ref: '#/components/schemas/Backup' } } } } } }
+
+  /api/databases/{database}/backup-plan:
+    parameters: [{ $ref: '#/components/parameters/Database' }]
+    get:
+      tags: [Copies]
+      summary: The schedule of the copies
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: '#/components/schemas/BackupPlan' } } } } } }
+    put:
+      tags: [Copies]
+      summary: Set the schedule
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/BackupPlan' }
+            example: { enabled: true, rules: [{ every: daily, at: '03:00', keep_days: 14 }, { every: weekly, day: 7, at: '04:00', keep_days: 90 }], connection_id: 2, verify: true }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: '#/components/schemas/BackupPlan' } } } } } }
+        '422': { $ref: '#/components/responses/Invalid' }
+
+  /api/databases/{database}/restore:
+    parameters: [{ $ref: '#/components/parameters/Database' }]
+    post:
+      tags: [Copies]
+      summary: Put a copy back
+      description: All of it, or some tables. A safety copy of what is there is made first. The copy may be of another database.
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [backup_id], properties: { backup_id: { type: integer }, tables: { type: array, items: { type: string } } } } } } }
+      responses: { '202': { $ref: '#/components/responses/Task' }, '404': { description: No such copy } }
+
+  /api/backups:
+    get:
+      tags: [Copies]
+      summary: Every copy, also of deleted databases (admins)
+      parameters: [{ name: database, in: query, schema: { type: string } }, { $ref: '#/components/parameters/Page' }, { $ref: '#/components/parameters/Per' }]
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: '#/components/schemas/Backup' } }, meta: { $ref: '#/components/schemas/Meta' } } } } } }
+
+  /api/backups/{backup}:
+    parameters: [{ $ref: '#/components/parameters/Backup' }]
+    get:
+      tags: [Copies]
+      summary: One copy, with its tables
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: '#/components/schemas/Backup' } } } } } }
+    patch:
+      tags: [Copies]
+      summary: Keep it, or change its note
+      requestBody: { content: { application/json: { schema: { type: object, properties: { pinned: { type: boolean }, note: { type: string, nullable: true } } } } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: '#/components/schemas/Backup' } } } } } }
+    delete:
+      tags: [Copies]
+      summary: Delete it, here and at its destination
+      responses: { '204': { $ref: '#/components/responses/Gone' } }
+
+  /api/backups/{backup}/download:
+    parameters: [{ $ref: '#/components/parameters/Backup' }]
+    get:
+      tags: [Copies]
+      summary: Download the .sql.gz file
+      responses: { '200': { $ref: '#/components/responses/File' } }
+
+  /api/backups/{backup}/verify:
+    parameters: [{ $ref: '#/components/parameters/Backup' }]
+    post:
+      tags: [Copies]
+      summary: Prove it can be restored, in a throwaway database
+      responses: { '202': { $ref: '#/components/responses/Task' } }
+
+  /api/backups/{backup}/send:
+    parameters: [{ $ref: '#/components/parameters/Backup' }]
+    post:
+      tags: [Copies]
+      summary: Send it to an S3 or SFTP connection (admins)
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [connection_id], properties: { connection_id: { type: integer }, keep_days: { type: integer } } } } } }
+      responses: { '202': { $ref: '#/components/responses/Task' } }
+
+  /api/mirrors:
+    get:
+      tags: [Mirrors]
+      summary: Every mirror (admins)
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: '#/components/schemas/Mirror' } } } } } } }
+    post:
+      tags: [Mirrors]
+      summary: A mirror of a database on another server (admins)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/MirrorInput'
+                - { type: object, required: [name, connection_id, remote_database], properties: { connection_id: { type: integer }, remote_database: { type: string } } }
+      responses:
+        '201': { description: 'Created, and being filled', content: { application/json: { schema: { type: object, properties: { data: { $ref: '#/components/schemas/Mirror' }, task: { $ref: '#/components/schemas/Task' } } } } } }
+        '422': { $ref: '#/components/responses/Invalid' }
+
+  /api/databases/{database}/mirrors:
+    parameters: [{ $ref: '#/components/parameters/Database' }]
+    post:
+      tags: [Mirrors]
+      summary: A mirror of this database (admins)
+      requestBody: { content: { application/json: { schema: { $ref: '#/components/schemas/MirrorInput' } } } }
+      responses:
+        '201': { description: 'Created, and being filled', content: { application/json: { schema: { type: object, properties: { data: { $ref: '#/components/schemas/Mirror' }, task: { $ref: '#/components/schemas/Task' } } } } } }
+        '422': { $ref: '#/components/responses/Invalid' }
+
+  /api/databases/{database}/mirror:
+    parameters: [{ $ref: '#/components/parameters/Database' }]
+    get:
+      tags: [Mirrors]
+      summary: The mirror this database is, or the mirrors it has
+      responses: { '200': { description: 'A Mirror, or `{"mirrors": […]}`' } }
+    patch:
+      tags: [Mirrors]
+      summary: Change its schedule, or pause it (admins)
+      requestBody: { content: { application/json: { schema: { type: object, properties: { enabled: { type: boolean }, anonymize: { type: boolean }, rules: { type: array, items: { $ref: '#/components/schemas/Rule' } } } } } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: '#/components/schemas/Mirror' } } } } } }
+
+  /api/databases/{database}/mirror/run:
+    parameters: [{ $ref: '#/components/parameters/Database' }]
+    post:
+      tags: [Mirrors]
+      summary: Refresh it now (admins)
+      responses: { '202': { $ref: '#/components/responses/Task' } }
+
+  /api/databases/{database}/mirror/accept:
+    parameters: [{ $ref: '#/components/parameters/Database' }]
+    post:
+      tags: [Mirrors]
+      summary: 'A frozen mirror: the source is right, take what it holds now (admins)'
+      responses: { '202': { $ref: '#/components/responses/Task' }, '422': { $ref: '#/components/responses/Invalid' } }
+
+  /api/transfers:
+    post:
+      tags: [Transfers]
+      summary: Import or export once (admins)
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/Transfer' }, example: { direction: import, connection_id: 1, remote_database: legacy_shop, new_database: shop } } } }
+      responses: { '202': { $ref: '#/components/responses/Task' }, '422': { $ref: '#/components/responses/Invalid' } }
+
+  /api/syncs:
+    get:
+      tags: [Transfers]
+      summary: The transfers that repeat (admins)
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: '#/components/schemas/Sync' } } } } } } }
+    post:
+      tags: [Transfers]
+      summary: A transfer that repeats, starting now (admins)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/Transfer'
+                - { type: object, required: [interval_minutes], properties: { interval_minutes: { type: integer, minimum: 1 } } }
+      responses:
+        '201': { description: Created and started, content: { application/json: { schema: { type: object, properties: { data: { $ref: '#/components/schemas/Sync' }, task: { $ref: '#/components/schemas/Task' } } } } } }
+        '422': { $ref: '#/components/responses/Invalid' }
+
+  /api/syncs/{sync}:
+    parameters: [{ $ref: '#/components/parameters/Sync' }]
+    get:
+      tags: [Transfers]
+      summary: One of them, with its last run (admins)
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: '#/components/schemas/Sync' } } } } } }
+    put:
+      tags: [Transfers]
+      summary: Change the interval, or pause it (admins)
+      requestBody: { content: { application/json: { schema: { type: object, properties: { interval_minutes: { type: integer }, enabled: { type: boolean } } } } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: '#/components/schemas/Sync' } } } } } }
+    patch:
+      tags: [Transfers]
+      summary: As `PUT`
+      responses: { '200': { description: OK } }
+    delete:
+      tags: [Transfers]
+      summary: Stop repeating it. The databases stay (admins)
+      responses: { '204': { $ref: '#/components/responses/Gone' } }
+
+  /api/syncs/{sync}/run:
+    parameters: [{ $ref: '#/components/parameters/Sync' }]
+    post:
+      tags: [Transfers]
+      summary: Run it now (admins)
+      responses: { '202': { $ref: '#/components/responses/Task' } }
+
+  /api/databases/{database}/tables:
+    parameters: [{ $ref: '#/components/parameters/Database' }]
+    get:
+      tags: [Data]
+      summary: Tables and views
+      responses: { '200': { description: 'name, kind, rows (estimated), size, engine, collation, comment' } }
+
+  /api/databases/{database}/tables/{table}:
+    parameters: [{ $ref: '#/components/parameters/Database' }, { $ref: '#/components/parameters/Table' }]
+    get:
+      tags: [Data]
+      summary: The structure of a table
+      responses: { '200': { description: 'columns, indexes, foreign_keys, referenced_by, key and the CREATE statement' } }
+
+  /api/databases/{database}/tables/{table}/rows:
+    parameters: [{ $ref: '#/components/parameters/Database' }, { $ref: '#/components/parameters/Table' }]
+    get:
+      tags: [Data]
+      summary: Read rows, or download them with `format`
+      description: 'Filters: `filter[0][c]=status&filter[0][o]=eq&filter[0][v]=active`. The operators are eq, ne, contains, starts, gt, gte, lt, lte, in (a, b, c), null and filled.'
+      parameters:
+        - { name: q, in: query, schema: { type: string }, description: Search in every column }
+        - { name: sort, in: query, schema: { type: string } }
+        - { name: dir, in: query, schema: { type: string, enum: [asc, desc] } }
+        - { name: per, in: query, schema: { type: integer, enum: [25, 50, 100, 250, 500], default: 50 } }
+        - $ref: '#/components/parameters/Page'
+        - { name: format, in: query, schema: { type: string, enum: [csv, json, sql] }, description: 'Every row that matches, as a file' }
+        - { name: anonymize, in: query, schema: { type: boolean }, description: 'With `format`: replace personal data' }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: '#/components/schemas/Row' } }, meta: { $ref: '#/components/schemas/Meta' } } } } } }
+    post:
+      tags: [Data]
+      summary: Add a row
+      description: 'A value may be `{"function": "now"}`, `{"function": "uuid"}` or `{"function": "default"}`.'
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [values], properties: { values: { type: object } } }, example: { values: { email: ada@example.com, created_at: { function: now } } } } } }
+      responses:
+        '201': { description: Added, content: { application/json: { schema: { type: object, properties: { data: { $ref: '#/components/schemas/Row' } } } } } }
+        '422': { $ref: '#/components/responses/Invalid' }
+    patch:
+      tags: [Data]
+      summary: Change a row
+      requestBody: { required: true, content: { application/json: { schema: { allOf: [{ $ref: '#/components/schemas/RowSelector' }, { type: object, required: [values], properties: { values: { type: object } } }] }, example: { where: { id: 7 }, values: { status: blocked } } } } }
+      responses:
+        '200': { description: Changed, content: { application/json: { schema: { type: object, properties: { data: { $ref: '#/components/schemas/Row' } } } } } }
+        '422': { $ref: '#/components/responses/Invalid' }
+    delete:
+      tags: [Data]
+      summary: Delete a row, or up to 500 with `keys`
+      requestBody: { required: true, content: { application/json: { schema: { allOf: [{ $ref: '#/components/schemas/RowSelector' }, { type: object, properties: { keys: { type: array, maxItems: 500, items: { type: string } } } }] } } } }
+      responses: { '200': { description: How many, content: { application/json: { schema: { type: object, properties: { deleted: { type: integer } } } } } } }
+
+  /api/databases/{database}/query:
+    parameters: [{ $ref: '#/components/parameters/Database' }]
+    post:
+      tags: [Data]
+      summary: Run SQL, one statement or more
+      description: It runs as an account of MariaDB that can touch this database only, with what the role of the token's owner allows. A token that only reads, or `read_only`, can change nothing. It stops at the first error.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [sql]
+              properties:
+                sql: { type: string }
+                limit: { type: integer, description: Rows to return of each statement }
+                read_only: { type: boolean }
+            example: { sql: 'SELECT status, COUNT(*) AS customers FROM customers GROUP BY status' }
+      responses:
+        '200':
+          description: The result of each statement
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        verb: { type: string, example: SELECT }
+                        columns: { type: array, items: { type: string } }
+                        rows: { type: array, items: { type: array, items: { nullable: true } } }
+                        more: { type: boolean, description: There are more rows than these }
+                        affected: { type: integer, nullable: true }
+                        seconds: { type: number }
+                        error: { type: string, nullable: true }
+        '422': { description: 'A statement failed: the same, with `message`' }
+
+  /api/databases/{database}/export:
+    parameters: [{ $ref: '#/components/parameters/Database' }]
+    get:
+      tags: [Data]
+      summary: Download the database as it is now, as a .sql.gz file
+      parameters: [{ name: anonymize, in: query, schema: { type: boolean }, description: Replace personal data. Always so for the `anonymized` role }]
+      responses: { '200': { $ref: '#/components/responses/File' } }
+
+  /api/databases/{database}/anonymization:
+    parameters: [{ $ref: '#/components/parameters/Database' }]
+    get:
+      tags: [Anonymization]
+      summary: What each column becomes in an anonymized copy
+      responses: { '200': { description: The locale and the columns of each table } }
+    put:
+      tags: [Anonymization]
+      summary: Choose what columns become
+      description: 'Only the columns named change. A formatter such as `safeEmail`, `lastName`, `null` or `keep`; an empty value goes back to what Mario would choose.'
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { locale: { type: string, example: it_IT }, tables: { type: object, additionalProperties: { type: object, additionalProperties: { type: string, nullable: true } } } } }, example: { locale: it_IT, tables: { customers: { nickname: userName, city: keep } } } } } }
+      responses: { '200': { description: As `GET` }, '422': { $ref: '#/components/responses/Invalid' } }
+
+  /api/tasks:
+    get:
+      tags: [Tasks]
+      summary: The work in the background, the latest first
+      parameters:
+        - { name: status, in: query, schema: { type: string, enum: [pending, running, completed, failed, cancelled] } }
+        - { name: database, in: query, schema: { type: string } }
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Per'
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: '#/components/schemas/Task' } }, meta: { $ref: '#/components/schemas/Meta' } } } } } }
+
+  /api/tasks/{task}:
+    parameters: [{ $ref: '#/components/parameters/Task' }]
+    get:
+      tags: [Tasks]
+      summary: How one is going
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: '#/components/schemas/Task' } } } } } }
+
+  /api/tasks/{task}/cancel:
+    parameters: [{ $ref: '#/components/parameters/Task' }]
+    post:
+      tags: [Tasks]
+      summary: Stop it
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: '#/components/schemas/Task' } } } } } }
+
+  /api/providers:
+    get:
+      tags: [Connections]
+      summary: The kinds of connection (admins)
+      responses: { '200': { description: 'id, kind and label of each' } }
+
+  /api/connections:
+    get:
+      tags: [Connections]
+      summary: Every connection (admins)
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: '#/components/schemas/Connection' } } } } } } }
+    post:
+      tags: [Connections]
+      summary: Add one, and try it (admins)
+      description: It is saved also when it does not work; `error` says why.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ConnectionInput' }
+            examples:
+              server: { value: { provider: mariadb, name: Old server, host: old.example.com, username: root, password: '…' } }
+              s3: { value: { provider: aws, name: Offsite, region: eu-south-1, username: AKIA…, password: '…', path: my-bucket/mario, crypt_password: a long password } }
+              sftp: { value: { provider: sftp, name: Storage box, host: box.example.com, username: u1234, password: '…', path: mario } }
+      responses:
+        '201': { description: Created, content: { application/json: { schema: { type: object, properties: { data: { $ref: '#/components/schemas/Connection' } } } } } }
+        '422': { $ref: '#/components/responses/Invalid' }
+
+  /api/connections/{connection}:
+    parameters: [{ $ref: '#/components/parameters/Connection' }]
+    get:
+      tags: [Connections]
+      summary: One connection (admins)
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: '#/components/schemas/Connection' } } } } } }
+    put:
+      tags: [Connections]
+      summary: Change it, and try it again (admins)
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/ConnectionInput' } } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: '#/components/schemas/Connection' } } } } } }
+    patch:
+      tags: [Connections]
+      summary: As `PUT`
+      responses: { '200': { description: OK } }
+    delete:
+      tags: [Connections]
+      summary: Forget it. What is there stays there (admins)
+      responses: { '204': { $ref: '#/components/responses/Gone' }, '422': { description: 'Something still uses it' } }
+
+  /api/connections/{connection}/check:
+    parameters: [{ $ref: '#/components/parameters/Connection' }]
+    post:
+      tags: [Connections]
+      summary: Try it (admins)
+      responses:
+        '200': { description: '`error` is null when it works', content: { application/json: { schema: { type: object, properties: { data: { $ref: '#/components/schemas/Connection' } } } } } }
+
+  /api/connections/{connection}/databases:
+    parameters: [{ $ref: '#/components/parameters/Connection' }]
+    get:
+      tags: [Connections]
+      summary: The databases on another server (admins)
+      responses: { '200': { description: 'name, tables and size of each' } }
+
+  /api/connections/{connection}/discover:
+    parameters: [{ $ref: '#/components/parameters/Connection' }]
+    post:
+      tags: [Connections]
+      summary: Find the copies at a destination that this panel does not know (admins)
+      description: For a server that was installed again.
+      responses: { '200': { description: How many, content: { application/json: { schema: { type: object, properties: { found: { type: integer } } } } } } }
+
+  /api/server:
+    get:
+      tags: [Panel]
+      summary: Versions, and how MariaDB is doing (admins)
+      responses: { '200': { description: OK } }
+
+  /api/users:
+    get:
+      tags: [Panel]
+      summary: The accounts of the panel (admins)
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: '#/components/schemas/User' } } } } } } }
+    post:
+      tags: [Panel]
+      summary: Add an account (admins)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, email, role]
+              properties:
+                name: { type: string }
+                email: { type: string, format: email }
+                role: { type: string, enum: [admin, user] }
+                password: { type: string }
+                send_link: { type: boolean, description: Send a link to choose a password instead }
+                databases: { type: object, additionalProperties: { $ref: '#/components/schemas/Role' } }
+            example: { name: Marta, email: marta@example.com, role: user, send_link: true, databases: { shop: editor } }
+      responses:
+        '201': { description: Created, content: { application/json: { schema: { type: object, properties: { data: { $ref: '#/components/schemas/User' } } } } } }
+        '422': { $ref: '#/components/responses/Invalid' }
+
+  /api/users/{user}:
+    parameters: [{ $ref: '#/components/parameters/User' }]
+    get:
+      tags: [Panel]
+      summary: One account (admins)
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: '#/components/schemas/User' } } } } } }
+    patch:
+      tags: [Panel]
+      summary: Change it (admins)
+      requestBody: { content: { application/json: { schema: { type: object, properties: { name: { type: string }, email: { type: string }, role: { type: string, enum: [admin, user] }, password: { type: string }, databases: { type: object, additionalProperties: { $ref: '#/components/schemas/Role' } } } } } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: '#/components/schemas/User' } } } } } }
+    delete:
+      tags: [Panel]
+      summary: Delete it, with its tokens (admins)
+      responses: { '204': { $ref: '#/components/responses/Gone' } }
+
+  /api/users/{user}/databases:
+    parameters: [{ $ref: '#/components/parameters/User' }]
+    put:
+      tags: [Panel]
+      summary: Give exactly these databases, each with a role (admins)
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [databases], properties: { databases: { type: object, additionalProperties: { $ref: '#/components/schemas/Role' } } } } } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: '#/components/schemas/User' } } } } } }
+
+  /api/users/{user}/reset-link:
+    parameters: [{ $ref: '#/components/parameters/User' }]
+    post:
+      tags: [Panel]
+      summary: Send a link to choose a new password (admins)
+      responses: { '200': { description: Sent }, '502': { description: The email could not be sent } }
+
+  /api/databases/{database}/problems:
+    parameters: [{ $ref: '#/components/parameters/Database' }]
+    get:
+      tags: [Monitor]
+      summary: 'What is wrong with a database: its queries, structure, copies, access'
+      parameters: [{ $ref: '#/components/parameters/ProblemState' }, { $ref: '#/components/parameters/ProblemLevel' }]
+      responses: { '200': { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: '#/components/schemas/Problem' } } } } } } } }
+
+  /api/databases/{database}/problems/{problem}:
+    parameters: [{ $ref: '#/components/parameters/Database' }, { name: problem, in: path, required: true, schema: { type: integer } }]
+    patch:
+      tags: [Monitor]
+      summary: Ignore a problem, or stop ignoring it (managers)
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [ignored], properties: { ignored: { type: boolean } } } } } }
+      responses: { '200': { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: '#/components/schemas/Problem' } } } } } } }
+
+  /api/databases/{database}/checkup:
+    parameters: [{ $ref: '#/components/parameters/Database' }]
+    post:
+      tags: [Monitor]
+      summary: Check structure, copies, access and accounts now (managers)
+      description: It runs by itself every night. The answer is the open problems.
+      responses: { '200': { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: '#/components/schemas/Problem' } } } } } } } }
+
+  /api/databases/{database}/slow-queries:
+    parameters: [{ $ref: '#/components/parameters/Database' }]
+    get:
+      tags: [Monitor]
+      summary: The slow queries, grouped by shape
+      parameters: [{ $ref: '#/components/parameters/SlowDays' }, { $ref: '#/components/parameters/SlowSort' }, { $ref: '#/components/parameters/SlowLimit' }]
+      responses: { '200': { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: '#/components/schemas/SlowQuery' } } } } } } } }
+
+  /api/databases/{database}/slow-queries/{digest}:
+    parameters: [{ $ref: '#/components/parameters/Database' }, { name: digest, in: path, required: true, schema: { type: string } }]
+    get:
+      tags: [Monitor]
+      summary: 'One slow query: its slowest run and its last thirty days'
+      responses: { '200': { description: OK }, '404': { $ref: '#/components/responses/NotFound' } }
+
+  /api/databases/{database}/recordings:
+    parameters: [{ $ref: '#/components/parameters/Database' }]
+    get:
+      tags: [Monitor]
+      summary: The recordings of a database
+      responses: { '200': { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: '#/components/schemas/Recording' } } } } } } } }
+    post:
+      tags: [Monitor]
+      summary: Record every query for a while, and look for N+1 queries and unsafe ones (managers)
+      description: The finished task holds the `recording_id` in its `output`.
+      requestBody: { content: { application/json: { schema: { type: object, properties: { seconds: { type: integer, minimum: 5, maximum: 900, default: 60 }, reconnect: { type: boolean, default: false, description: 'Close idle connections first, so that pools and workers are heard too' } } } } } }
+      responses: { '202': { $ref: '#/components/responses/Task' } }
+
+  /api/databases/{database}/recordings/{recording}:
+    parameters: [{ $ref: '#/components/parameters/Database' }, { name: recording, in: path, required: true, schema: { type: integer } }]
+    get:
+      tags: [Monitor]
+      summary: One recording, with what it found
+      responses: { '200': { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: '#/components/schemas/Recording' } } } } } }, '404': { $ref: '#/components/responses/NotFound' } }
+
+  /api/databases/{database}/connections:
+    parameters: [{ $ref: '#/components/parameters/Database' }]
+    get:
+      tags: [Monitor]
+      summary: Who is connected and what runs now (managers)
+      responses: { '200': { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: '#/components/schemas/Process' } }, waits: { type: array, items: { type: object, additionalProperties: true }, description: Who waits for a row somebody else holds } } } } } } }
+
+  /api/databases/{database}/connections/{process}:
+    parameters: [{ $ref: '#/components/parameters/Database' }, { name: process, in: path, required: true, schema: { type: integer } }]
+    delete:
+      tags: [Monitor]
+      summary: Stop a query, or close its connection (managers)
+      parameters: [{ name: connection, in: query, description: 'Close the connection too, not only the query', schema: { type: boolean } }]
+      responses: { '204': { $ref: '#/components/responses/Gone' }, '404': { $ref: '#/components/responses/NotFound' } }
+
+  /api/databases/{database}/limits:
+    parameters: [{ $ref: '#/components/parameters/Database' }]
+    get:
+      tags: [Monitor]
+      summary: What Mario stops, and when it notifies (managers)
+      responses: { '200': { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: '#/components/schemas/DatabaseLimits' } } } } } } }
+    patch:
+      tags: [Monitor]
+      summary: Change them (managers)
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/DatabaseLimits' } } } }
+      responses: { '200': { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: '#/components/schemas/DatabaseLimits' } } } } } }, '422': { $ref: '#/components/responses/Invalid' } }
+
+  /api/databases/{database}/diagnose:
+    parameters: [{ $ref: '#/components/parameters/Database' }]
+    post:
+      tags: [Monitor]
+      summary: Why an application does not connect (managers)
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [user, address], properties: { user: { type: string, example: shop_app }, address: { type: string, example: 203.0.113.7 }, password: { type: string, description: 'Tried, not kept' } } } } } }
+      responses: { '200': { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: object, properties: { ok: { type: boolean }, summary: { type: string }, checks: { type: array, items: { type: object, properties: { status: { type: string, enum: [ok, failed, warning] }, title: { type: string }, detail: { type: string, nullable: true } } } } } } } } } } }, '422': { $ref: '#/components/responses/Invalid' } }
+
+  /api/server/metrics:
+    get:
+      tags: [Monitor]
+      summary: Processor, memory, swap, disk, queries and connections of the server (admins)
+      parameters: [{ name: range, in: query, schema: { type: string, enum: [24h, 3d, 7d, 30d], default: 24h } }]
+      responses: { '200': { description: OK } }
+
+  /api/server/problems:
+    get:
+      tags: [Monitor]
+      summary: The problems of all databases and of the server (admins)
+      parameters: [{ $ref: '#/components/parameters/ProblemState' }, { $ref: '#/components/parameters/ProblemLevel' }]
+      responses: { '200': { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: '#/components/schemas/Problem' } } } } } } } }
+
+  /api/server/slow-queries:
+    get:
+      tags: [Monitor]
+      summary: The slow queries of all databases (admins)
+      parameters: [{ $ref: '#/components/parameters/SlowDays' }, { $ref: '#/components/parameters/SlowSort' }, { $ref: '#/components/parameters/SlowLimit' }]
+      responses: { '200': { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: '#/components/schemas/SlowQuery' } } } } } } } }
+
+  /api/server/connections:
+    get:
+      tags: [Monitor]
+      summary: Who is connected and what runs now, on all databases (admins)
+      responses: { '200': { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: '#/components/schemas/Process' } } } } } } } }
+
+  /api/server/connections/{process}:
+    parameters: [{ name: process, in: path, required: true, schema: { type: integer } }]
+    delete:
+      tags: [Monitor]
+      summary: Stop a query, or close its connection (admins)
+      parameters: [{ name: connection, in: query, schema: { type: boolean } }]
+      responses: { '204': { $ref: '#/components/responses/Gone' }, '404': { $ref: '#/components/responses/NotFound' } }
+
+  /api/server/sign-ins:
+    get:
+      tags: [Monitor]
+      summary: Sign-ins MariaDB refused in seven days, by address (admins)
+      responses: { '200': { description: OK } }
+
+  /api/server/log:
+    get:
+      tags: [Monitor]
+      summary: The end of the error log of MariaDB, newest first (admins)
+      parameters: [{ name: q, in: query, schema: { type: string } }, { name: limit, in: query, schema: { type: integer, maximum: 1000, default: 200 } }]
+      responses: { '200': { description: OK } }
+
+  /api/server/settings:
+    get:
+      tags: [Monitor]
+      summary: Thresholds of the alerts, and limits of MariaDB (admins)
+      responses: { '200': { description: OK } }
+    patch:
+      tags: [Monitor]
+      summary: Change them (admins)
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { thresholds: { type: object, additionalProperties: { type: number, nullable: true }, example: { slow_seconds: 1, connections_percent: 80, cpu_percent: 90, memory_percent: 95, swap_percent: 75, refused_per_hour: 50 } }, limits: { type: object, additionalProperties: { type: integer, nullable: true }, example: { max_connections: 300 }, description: 'Null: what the server was set up with' } } } } } }
+      responses: { '200': { description: OK }, '422': { $ref: '#/components/responses/Invalid' } }

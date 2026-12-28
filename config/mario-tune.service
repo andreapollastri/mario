@@ -1,0 +1,9 @@
+# Written by Mario: swap that grows and shrinks, and new settings when the server is resized.
+[Unit]
+Description=Mario: MariaDB and swap for this server
+After=mariadb.service
+
+[Service]
+Type=oneshot
+Nice=5
+ExecStart=/usr/local/bin/mario tune watch

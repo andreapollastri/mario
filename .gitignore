@@ -1,0 +1,25 @@
+# Mario
+.env
+*.log
+.DS_Store
+.idea/
+.vscode/
+
+# Python
+__pycache__/
+*.py[cod]
+
+# The panel (Laravel)
+panel/vendor/
+panel/node_modules/
+panel/public/build
+panel/public/hot
+panel/.env
+panel/.env.demo
+panel/.phpunit.result.cache
+panel/.phpunit.cache/
+
+# The local demo and the pictures of the documentation
+demo/.state/
+tools/docs-site/node_modules/
+tools/docs-site/.shots/

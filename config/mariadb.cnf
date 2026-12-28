@@ -1,0 +1,26 @@
+# Written by Mario: it is overwritten by its updates. The settings for the size of this server are in
+# 90-mario-tuning.cnf; settings of your own go in a file after both, such as 99-local.cnf.
+
+# The clients on this server: the certificate has the public name, and they come in by the socket.
+[client-mariadb]
+skip-ssl-verify-server-cert
+
+[mariadbd]
+# Applications connect from elsewhere. Who gets in is decided by the users of MariaDB, each of which
+# exists only from the addresses in the lists of its databases.
+bind-address = *
+# Users belong to addresses: names are never looked up, and a slow DNS slows nobody down.
+skip-name-resolve
+# Rows read and changed for each database: the usage charts.
+userstat = 1
+# Triggers and functions without the SUPER privilege, for users that manage their own tables.
+log_bin_trust_function_creators = 1
+event_scheduler = ON
+max_allowed_packet = 64M
+# Refused sign-ins are read from here (Monitor → Refused sign-ins).
+log_error = /var/log/mariadb/error.log
+log_warnings = 2
+# From Caddy, renewed every hour if needed (mario domains certificate).
+ssl_cert = /etc/mysql/mario/cert.pem
+ssl_key = /etc/mysql/mario/key.pem
+tls_version = TLSv1.2,TLSv1.3

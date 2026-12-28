@@ -1,0 +1,2031 @@
+# Mario 1.0.0 — the documentation
+
+Source: https://mario.web.ap.it/
+
+# Users and addresses
+
+URL: https://mario.web.ap.it/docs/access/
+
+Who connects to a MariaDB database and from where: IP allowlists per database, database users with one scope per database, limits on connections and queries, TLS, passwords, locking.
+
+Addresses
+
+It can be reached fromWhat it means
+These addressesA list: one address or network on each line, IPv4 or IPv6, with a note after #. Up to 100.
+Only this serverApplications that run on the same machine. The default.
+AnywhereOnly the passwords protect it. For addresses that keep changing; Mario reminds you that it is open.
+
+Addresses and networks
+203.0.113.24 # web server
+203.0.113.25 # queue workers
+198.51.100.0/24 # office
+2001:db8:42::/48 # the VPN
+
+A change works at once, for new connections. MariaDB checks the address before the password, and the firewall before that. Applications on the server itself always get in.
+
+ MariaDB filters IPv6 networks only on 16-bit boundaries — /32, /48, /64, /80 — or by single address. Mario refuses the others instead of opening more than you wrote.
+
+What a user can do
+
+A database user has one scope on each database. The same user can write to one, read another, and not see the third.
+
+ScopeAllowsFor
+ReadSELECTReports, dashboards, a second application
+Read and addSELECT, INSERTLogs and events nobody rewrites
+Read and writeRows, not tables: SELECT, INSERT, UPDATE, DELETE, routinesAn application whose tables are managed by somebody else
+FullRows and tablesAn application that runs its own migrations
+
+A user can also have one scope on every database, future ones included: for a backup tool, or a reporting server.
+
+Database users
+
+Create them from the Access tab of a database or from Database users. On the page of a user:
+
+ Limits, enforced by MariaDB itself: connections at once, seconds a query can last, queries, changes and new connections in an hour. MariaDB counts them for each network the user comes from.
+
+ Encrypted connections only — on unless you turn it off, for connections from outside the server.
+
+ Locked — cannot sign in; everything else stays, for when a contract ends or a password may have leaked.
+
+ A new password — yours, or one of 28 characters made by Mario. Mario keeps only what MariaDB needs to check it, so nobody can read it afterwards. The old one stops working for new connections; you can close the open ones too.
+
+Who manages this
+
+Admins, and the managers of a database for that database. Managers see and change only the users that work in their databases.
+
+An application cannot connect
+
+Monitor → Can’t connect? makes, for a user and an address, the checks MariaDB makes — is it running, is there room, does the user exist, is the address listed, is TLS needed, is the password right — and names the one that fails with what to do about it. If the address has been trying, it says since when and with which names.
+
+Changes made by hand
+
+The panel is where accounts are decided. What somebody changes with GRANT on an account of Mario’s is put back at 04:40 every night, or with sudo mario sync. Accounts Mario did not make are left alone.
+
+---
+
+# Sign-in and 2FA
+
+URL: https://mario.web.ap.it/docs/account/
+
+Sign in to the Mario panel with a passkey, single sign-on or a password and a second factor: authenticator app, security key or code by email; recovery codes and password resets.
+
+Sign in
+
+Five attempts a minute for one email from one address, then it waits. Forgot password? sends a link, once email is set up; otherwise sudo mario admin you@example.com on the server sets a new one.
+
+Second factor
+
+In Settings → Sign-in and security, one or more:
+
+Second factorHow it works
+Authenticator appScan the QR code, confirm with a code, and save the recovery codes: each works once if you lose the phone.
+Passkey or security keyA fingerprint, a face, a YubiKey. It signs in without the password, or confirms the step after it.
+Code by emailSix digits, for ten minutes, in this browser only. Needs email.
+
+A passkey belongs to the domain it was added on: when the panel moves to another one, passkeys are removed and people add theirs again.
+
+ Whoever signs in as an admin can read every database and delete it. Give every account a second factor.
+
+Asked again
+
+Before what cannot be undone, or opens a door — deleting a database, restoring over one, adding people, tokens, connections — the panel asks for your password or passkey again, unless it did a short time ago.
+
+Your account
+
+Name, email and password are in Settings → Profile and password; changing the last two asks for the current password. API tokens are in their own section.
+
+---
+
+# Anonymization
+
+URL: https://mario.web.ap.it/docs/anonymization/
+
+Replace personal data in copies, mirrors, exports and duplicates of a MariaDB database: proposals by column, invented values in seventy languages, the same value always becoming the same one, relations intact.
+
+Where it is used
+
+The database itself never changes. The rules apply to:
+
+ mirrors and duplicates with Replace personal data;
+
+ copies, exports to other servers and downloads made without personal data;
+
+ everything seen by people with the role Viewer, anonymized data.
+
+What a column becomes
+
+Mario reads names and types and proposes: email an email, phone a phone number, password nothing. You see an example beside each one, and change what you want.
+
+ChoiceWhat it does
+Keep as it isFor what says nothing about anybody: prices, states, dates of orders.
+HideNULL, or empty where the column needs something.
+Same shape, new charactersAB-1290/x becomes QK-7734/m: codes, plates, document numbers.
+An invented valueNames, addresses, phones, companies, emails on example.* domains, IPs, IBANs, card numbers, texts of about the same length…
+Only in a languageWhat a country has of its own: an Italian codice fiscale, a French NIR, a Brazilian CPF.
+
+Names and addresses from sets the language of the invented values, for the whole database.
+
+The same value, the same invention
+
+Within a database, a value always becomes the same one: the customer called Schroeder in one table has the same invented name in another, and tomorrow’s mirror agrees with today’s. Columns joined by a foreign key follow each other, so relations hold and joins work. Unique columns stay unique.
+
+The link between the real and the invented value depends on a secret of this server and cannot be worked out from the copy.
+
+JSON and free text
+
+In a JSON column every text is replaced and the structure stays. Free text — notes, messages — is where personal data hides: Mario proposes to replace it when the name of the column says so. Look through the list once when a database is new, and when it gets new tables: they get their proposals by themselves.
+
+ Anonymized here means that names, contacts and identifiers are gone. A person can still stand out by what is left — the only customer in a village, one very large order. For data that leaves your organisation, look at it with that in mind.
+
+---
+
+# The API
+
+URL: https://mario.web.ap.it/docs/api/
+
+A JSON API for a MariaDB server: provision a database with its user, addresses and copies in one call, tokens limited by address, database and rate, long work as tasks, and an OpenAPI spec with a hundred endpoints.
+
+The spec
+
+On your panel: /api/docs is a page where you can read and try every call, /api/openapi.yaml the file for your generators and agents.
+
+Tokens
+
+Settings → API tokens, or on the server:
+
+Terminal
+sudo mario token you@example.com --name=deploy --from=203.0.113.24 --database=shop --days=365
+
+A token acts as its owner, never with more rights, and can have fewer:
+
+LimitOn the server
+Read only--read-only
+Only from some addresses or networks--from=ADDRESS, once for each
+Only some databases--database=NAME, once for each
+Requests a minute (600 unless you say)--per-minute=N
+Until a day--days=N
+
+Send it with every request. GET /api/me says who it is and what it can do.
+
+Terminal
+curl https://panel.example.com/api/databases -H "Authorization: Bearer $MARIO_TOKEN"
+
+A database in one call
+
+For deploys, staging environments, a database per customer:
+
+Terminal
+curl -X POST https://panel.example.com/api/databases/provision \
+ -H "Authorization: Bearer $MARIO_TOKEN" -H "Content-Type: application/json" \
+ -d '{"name": "shop", "networks": ["203.0.113.24"], "user": {"name": "shop_app"}}'
+
+JSON
+{
+ "data": {
+ "database": { "name": "shop", "access": "listed", "networks": [ … ], … },
+ "user": { "name": "shop_app", "require_tls": true, … },
+ "env": {
+ "DB_CONNECTION": "mariadb",
+ "DB_HOST": "db.example.com",
+ "DB_PORT": 3306,
+ "DB_DATABASE": "shop",
+ "DB_USERNAME": "shop_app",
+ "DB_PASSWORD": "…",
+ "MYSQL_ATTR_SSL_CA": "/etc/ssl/certs/ca-certificates.crt"
+ },
+ "backup_plan": { "enabled": true, … }
+ }
+}
+
+env goes straight into an .env. The password is in this answer only. If the user cannot be made, no database is left behind.
+
+Long work
+
+Copies, restores, mirrors, transfers and recordings answer 202 with a task. Ask GET /api/tasks/{id} how it is going, or let a webhook tell you.
+
+A copy before a migration
+task=$(curl -s -X POST https://panel.example.com/api/databases/shop/backups \
+ -H "Authorization: Bearer $MARIO_TOKEN" | jq -r .data.id)
+
+curl -s https://panel.example.com/api/tasks/$task -H "Authorization: Bearer $MARIO_TOKEN" | jq .data.status
+
+What is there
+
+GroupUnderWhat
+Databases/api/databasesCreate, provision, duplicate, change, delete; usage; the addresses it accepts
+Database users/api/db-usersCreate, scopes, limits, lock, password
+Copies/api/databases/{name}/backups, /api/backupsMake, schedule, upload, download, restore, try, send elsewhere
+Mirrors/api/mirrorsMake, refresh, schedule, accept
+Data/api/databases/{name}/tables, …/query, …/exportStructure, rows, SQL, exports, anonymization rules
+Monitor/api/databases/{name}/problems, …/slow-queries, …/recordings, /api/serverProblems, checkups, slow queries, recordings, who is connected, limits, metrics
+Transfers/api/transfers, /api/syncs, /api/connectionsImports, exports, the ones that repeat, other servers and storage
+People/api/usersAccounts of the panel and their databases
+
+Errors
+
+401 no token, or a wrong one; 403 not allowed, or not from this address; 404 not there — or not yours; 422 with an errors object, field by field; 429 too many requests, with Retry-After; 503 MariaDB does not answer.
+
+---
+
+# Audit log
+
+URL: https://mario.web.ap.it/docs/audit-log/
+
+Who signed in, who tried, and who changed what in Mario: filters, details, CSV export, and the rules that keep it within the GDPR.
+
+What it records
+
+Settings → Audit log (administrators) lists, newest first:
+
+ Access — sign-ins and sign-outs (with the way in: password, passkey, single sign-on), failed attempts and lockouts, second factors switched on and off, passkeys added and removed, recovery codes, password resets, refused single sign-on attempts.
+
+ Actions — every change made through the panel or the API: databases, addresses, database users and their scopes, rows edited and SQL that was run, copies downloaded and restored, mirrors and transfers, connections, limits, tuning, people, tokens and updates, with the values before and after where there are any; exports of the audit log itself.
+
+Each entry says who did it (or the address that was typed, for a failed attempt), on what, from which address and with which browser. Filter by kind, event, person, address and dates; open an entry for its details; Export CSV downloads what the filters show.
+
+Kept the way the GDPR asks
+
+How
+RetentionEntries older than AUDIT_RETENTION_DAYS (365) are deleted every night by the scheduler (model:prune).
+AddressesAUDIT_MASK_IP=true keeps only the network: IPv4 /24, IPv6 /48. AUDIT_STORE_USER_AGENT=false keeps no browser.
+SecretsPasswords, tokens, client secrets, recovery codes and codes by email never reach an entry.
+ErasureDeleting an account replaces its name and email with a pseudonym (Deleted account #…) and drops address and browser, in every entry about it and in the failed attempts typed with its address: what happened stays, who it was does not.
+
+Turn the log off with AUDIT_ENABLED=false — not recommended: it is how you answer “who did this?” and how you notice someone guessing passwords.
+
+---
+
+# Backups
+
+URL: https://mario.web.ap.it/docs/backups/
+
+Scheduled MariaDB backups with retention by rule, sent to S3 or SFTP, each one restored to prove it works; restore a whole database, some tables, or into a new one; download and upload dumps.
+
+The schedule
+
+Up to six rules for each database, each with its own retention. When two fall together, one copy is made and kept for the longer time.
+
+How oftenAtKeep each copy
+Every 6 hours00:153 days
+Every day03:0030 days
+Every weekSunday, 04:00365 days
+
+Also every hour and every 12 hours. Times are in UTC. The database keeps working while it is copied: the copy is taken in one transaction, consistent across the tables, with views, routines, triggers and events.
+
+Back up now makes one on the spot, with a note, kept until you delete it or for as long as you say; it can leave personal data out. A copy you want to keep whatever the schedule says can be kept from its page.
+
+Elsewhere: S3 and SFTP
+
+A copy next to the data is lost with it. Admins add destinations in Transfers → Connections; then each schedule can send its copies there, with a retention of its own, and keep one here too or not.
+
+DestinationNotes
+Amazon S3, Cloudflare R2, DigitalOcean Spaces, Backblaze B2, Wasabi, Hetzner, Scaleway, MinIOPick the provider and the form fills in the endpoint. Any other S3-compatible storage works too.
+JohnnyYour own S3: its URL and one access key. With a mirrored bucket there, not even who gets into this server can erase the copies.
+SFTP serverA password or a private key. The key of the server is remembered the first time and checked from then on.
+
+Files are named shop/shop-20260401-030000-x7Kq.sql.gz. Check it writes, reads and deletes a small file there. Find copies there looks for copies this panel does not know: how you get everything back on a new server.
+
+A copy that cannot be sent stays on the server whatever the schedule says, and you are told; send it again from its page.
+
+Encrypted before they leave
+
+Give a destination a password when you add it, and the copies are encrypted on this server before they are sent (rclone’s crypt: XSalsa20 and Poly1305). Whoever holds the storage sees names and dates of the copies, and files they cannot read. Keep that password somewhere else too: without it, a new server cannot read them either.
+
+Tried, not assumed
+
+With Try every copy, each one is restored into an empty database, its tables and rows are counted, and it is thrown away. The list says when. Any copy can be tried from its page, one downloaded back from S3 included. The checkup points out databases whose copies were never tried, are too old, or live only on this server.
+
+Restore
+
+ Into the same database — everything, or only some tables. What it holds now is copied first and kept for a week, so you can go back. If the dump does not load, that copy goes back in by itself.
+
+ Into a new database — to look at it, or to take back only what you need.
+
+The managers of a database can do both on it. Applications keep their connections; you type the name to confirm.
+
+Download and upload
+
+Download gives you a normal .sql.gz: zcat shop.sql.gz | mariadb shop restores it anywhere, without Mario. Upload a dump takes a .sql or .sql.gz from mariadb-dump, mysqldump or another panel, up to 20 GB, in pieces, from the browser or the API. It becomes a copy like the others: nothing changes until you restore it.
+
+ A dump is a list of SQL statements, and an uploaded one could hold anything. It is loaded with an account that can touch one database only, and statements that point elsewhere — USE, CREATE DATABASE, DEFINERs of other users — are left out.
+
+Space
+
+Copies are compressed as they are written. A run that would leave less than 512 MB free on the disk is refused, and you are told, rather than taking MariaDB down with it. Backups in the top bar lists all of them, those of deleted databases included.
+
+---
+
+# The mario command
+
+URL: https://mario.web.ap.it/docs/cli/
+
+Reference of the mario command on the server: status, admins, API tokens, account sync, checkup, updates of Mario, MariaDB and Ubuntu, domains, tuning and firewall.
+
+Every day
+
+CommandWhat it does
+sudo mario statusMariaDB, the panel, the domains, the certificate, the updates, at a glance
+sudo mario admin EMAILAn admin of the panel, or a new password for one: it is asked, and made when left empty
+sudo mario token EMAIL …An API token: --name=NAME, --read-only, --from=ADDRESS, --database=NAME, --per-minute=N, --days=N
+sudo mario syncPuts the accounts of MariaDB as the panel wants them
+sudo mario checkup [DATABASE]Looks for problems now
+sudo mario artisan …Any other command of the panel, as the right account
+
+Updates
+
+CommandWhat it does
+sudo mario update checkWhat the channel would install
+sudo mario update apply [--force]Installs it; --force installs the newest build again
+sudo mario update channel stable|betaReleases, or the head of main
+sudo mario update auto on|offMario by itself, every night at 02:30
+sudo mario update systemEvery Ubuntu package, MariaDB included
+sudo mario update mariadbOnly MariaDB
+sudo mario update system-auto on|offThe server by itself, every night at 02:00
+sudo mario update statusThe last check and the last run
+sudo mario update ensureThe install steps of this build, again: repairs a server somebody changed by hand
+
+More in Updates.
+
+Domains
+
+Terminal
+sudo mario domains status
+sudo mario domains set --database db.example.com --panel panel.example.com
+
+One or both. The certificate comes first, the switch after: see Domains.
+
+Tuning
+
+Terminal
+sudo mario tune status
+sudo mario tune apply --restart
+sudo mario tune set profile=safe memory=50 connections=300 swap=4
+sudo mario tune set memory=auto connections=auto swap=auto
+
+What the numbers mean: Performance.
+
+Firewall
+
+Terminal
+sudo mario firewall status
+sudo mario firewall on
+sudo mario firewall off
+
+See The firewall.
+
+MariaDB itself
+
+Terminal
+sudo mariadb
+
+opens a console as root, as on any Ubuntu. What you do there is yours: Mario puts back only the accounts it made.
+
+---
+
+# Configuration
+
+URL: https://mario.web.ap.it/docs/configuration/
+
+Every setting and file of a Mario server: panel/.env, /etc/mario, the MariaDB configuration files, state, logs and copies, and which ones you can change.
+
+The panel’s .env
+
+/opt/mario/panel/.env. The installer writes it, updates keep it. After a change:
+
+Terminal
+sudo mario artisan config:cache
+
+VariableUnless you set itWhat it is
+APP_URLthe panel’s domainWritten by domains
+APP_KEYmade onceEncrypts the secrets of the panel. Keep a copy elsewhere
+MARIO_DB_PUBLIC_HOST, _PORTthe database’s domain, 3306What applications are told to connect to
+MARIO_DB_SOCKET, _USERNAME, _PASSWORD/run/mysqld/mysqld.sock, marioHow the panel signs in to MariaDB
+MARIO_BACKUPS_PATH/var/lib/mario/backupsWhere copies are kept: another disk is a good idea. www-data must own it
+MARIO_BACKUPS_MIN_FREE512 MB, in bytesA copy that would leave less than this is refused
+MARIO_BACKUPS_GZIP_LEVEL51 is faster, 9 is smaller
+MARIO_MAX_UPLOAD20 GB, in bytesThe largest dump that can be uploaded
+MARIO_TASK_CONCURRENCY2Copies, restores and transfers at the same time
+MARIO_TASKS_KEEP_DAYS30How long Activity remembers
+MARIO_QUERY_SECONDS, MARIO_QUERY_ROWS30, 1000The limits of the SQL console
+MARIO_EXPORT_BYTES1 GB, in bytesAbove it, a database is downloaded through a copy
+MARIO_MIRROR_FREEZE_PERCENT, _MIN_ROWS25, 100When a mirror freezes
+MARIO_MAX_NETWORKS100Addresses one database can list
+AUDIT_RETENTION_DAYS, AUDIT_MASK_IP…365, falseThe audit log
+MAIL_*logEmail, if you do not set it in the panel
+SSO_OIDC_*noneA provider set up as code
+
+Files
+
+PathWhatYours?
+/opt/marioThe checkout: panel, scripts, documentationNo: updates put it back
+/etc/mario/server.envCADDY_TLS=internal for private networksYes
+/etc/mario/update.envChannel and nightly updatesYes
+/etc/mysql/mariadb.conf.d/80-mario.cnf, 90-mario-tuning.cnfWhat Mario sets in MariaDBNo
+/etc/mysql/mariadb.conf.d/99-local.cnfWhat you setYes: it wins
+/etc/mysql/mario/The certificate of MariaDBNo
+/etc/caddy/mario.caddyThe sites of the panel and of the databaseOnce you change it, Mario leaves it alone
+/etc/cron.d/mario, /etc/sudoers.d/mario-panelWhat runs by itself, what the panel may startNo
+/etc/sysctl.d/60-mario.conf, /var/lib/mario-swap/Kernel settings and swapNo
+/var/lib/mariadbThe databasesMariaDB’s
+/var/lib/mario/The panel’s data and the copiesBack it up
+/var/backups/mario/What updates save before they startRead it
+
+Logs
+
+LogOf
+/var/log/mariadb/error.logMariaDB; also in Monitor → Error log
+/opt/mario/panel/storage/logs/The panel
+/var/log/mario-update.log, mario-domains.log, mario-packages.logUpdates, domains, Ubuntu’s packages
+journalctl -u mario-tuneTuning and swap
+
+Move to another server
+
+ Install Mario on the new one.
+
+ Add the S3 or SFTP destination of the old one (Transfers → Connections) and Find copies there, or add the old server as a MariaDB connection.
+
+ Restore or import each database, and create its users again: passwords do not travel with a copy.
+
+ Point the DNS at the new server.
+
+---
+
+# Connect your apps
+
+URL: https://mario.web.ap.it/docs/connect/
+
+Connect Laravel, PHP, Node.js, Python, the command line and desktop clients to a Mario database: host, port 3306, TLS with a certificate that can be checked, and what the errors mean.
+
+Laravel
+
+.env
+DB_CONNECTION=mariadb
+DB_HOST=db.example.com
+DB_PORT=3306
+DB_DATABASE=shop
+DB_USERNAME=shop_app
+DB_PASSWORD=…
+MYSQL_ATTR_SSL_CA=/etc/ssl/certs/ca-certificates.crt
+
+The last line turns encryption on and checks the certificate; Laravel’s config/database.php reads it already. Laravel 10 and older have no mariadb connection: use mysql.
+
+PHP
+
+PHP
+$pdo = new PDO(
+ 'mysql:host=db.example.com;port=3306;dbname=shop;charset=utf8mb4',
+ 'shop_app',
+ $password,
+ [
+ PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+ Pdo\Mysql::ATTR_SSL_CA => '/etc/ssl/certs/ca-certificates.crt',
+ ],
+);
+
+Before PHP 8.4 the constant is PDO::MYSQL_ATTR_SSL_CA.
+
+Node.js
+
+JavaScript
+import mysql from 'mysql2/promise';
+
+const db = await mysql.createConnection({
+ host: 'db.example.com',
+ port: 3306,
+ database: 'shop',
+ user: 'shop_app',
+ password: process.env.DB_PASSWORD,
+ ssl: { rejectUnauthorized: true },
+});
+
+Python
+
+Python
+import os
+import pymysql
+
+db = pymysql.connect(
+ host="db.example.com",
+ port=3306,
+ database="shop",
+ user="shop_app",
+ password=os.environ["DB_PASSWORD"],
+ ssl={"ca": "/etc/ssl/certs/ca-certificates.crt"},
+)
+
+Command line and desktop clients
+
+Terminal
+mariadb --host=db.example.com --user=shop_app --password --ssl-verify-server-cert shop
+
+TablePlus, DBeaver, DataGrip, Sequel Ace, HeidiSQL: a MariaDB or MySQL connection with SSL required. Remember to list the address of your office or VPN in the Access tab.
+
+The certificate
+
+MariaDB shows the Let’s Encrypt certificate of its name, renewed by itself without closing connections. Applications check it with the authorities their system already trusts — on Debian and Ubuntu /etc/ssl/certs/ca-certificates.crt, on Red Hat /etc/pki/tls/certs/ca-bundle.crt, on macOS /etc/ssl/cert.pem.
+
+On a server installed with --internal-tls the certificate is signed by the server itself: download its authority from the Connect tab and use that file instead.
+
+What the errors mean
+
+ErrorUsually
+2002 Connection timed outA firewall: the address is in no list, or your provider closes 3306
+1130 Host … is not allowedThe address is in no list, and the firewall is off
+1045 Access deniedWrong password, or the address is listed for another database of this server and not for this user’s
+1045, with the right passwordThe user accepts encrypted connections only, and this one is not
+1044 Access denied to databaseThe user has no scope on it, or not from this address
+1142 … command deniedThe scope does not allow it: CREATE without Full, or a write on a mirror or on a database over its size limit
+1226 has exceeded the …A limit of the user: see Limits
+1969 max_statement_time exceededThe seconds a query can last, on the user
+1317 interrupted, 2006 gone awayStopped by the limits of the database, or by a person: Notifications says which
+
+Monitor → Can’t connect? finds which one for you.
+
+---
+
+# The data browser
+
+URL: https://mario.web.ap.it/docs/data/
+
+Browse and edit MariaDB rows in the panel: search and filters, foreign keys you can follow, JSON and binary cells, CSV import and export, a structure editor, an ER diagram and an SQL console.
+
+Rows, one row, the diagram and the console, on the sample shop of the demo.
+
+Rows
+
+ Search looks in every text column; Add a filter compares one column: is, is not, contains, greater, empty… Click a column to sort by it.
+
+ Foreign keys are links. From an order to its customer, and from a customer to everything that points at them.
+
+ A row opens on a page of its own, with long texts, JSON and dates laid out; binary cells can be downloaded.
+
+ Edit, duplicate, delete, one row or many. The form knows the type of each column: enums are lists, dates have a calendar, NULL is a choice and not an empty text. If somebody changed the row while you were editing it, Mario says so instead of writing over it.
+
+CSV in, CSV out
+
+Export downloads what the filters show, as CSV, JSON or SQL — or without personal data. The whole database is an .sql.gz file from the Export menu of the Data tab. Import CSV reads a file up to 64 MB whose first line names the columns: all the rows go in, or none. Rows whose key is there already stop the import, or are changed: you choose.
+
+Structure
+
+Managers create and change tables, columns, indexes and foreign keys, rename, empty and delete them. The page shows what points at the table, its triggers, and the SQL that creates it. Analyze refreshes what the server knows about the rows; Optimize gives back the room of deleted ones.
+
+Diagram
+
+Every table and the foreign keys between them, laid out by themselves. Move and zoom, show only the keys, open a table with a click, download it as SVG.
+
+SQL
+
+ One statement or many, each with its own result, up to 1,000 rows and 30 seconds. Ctrl ↵ runs.
+
+ Explain draws the plan of a query and says in words where it reads too much.
+
+ Save keeps a query with a name, in your own list for that database.
+
+ Viewers can only read. Everybody stays inside the database: USE and other.table are refused by MariaDB, not by us.
+
+What people change here, and the statements they run, are in the audit log.
+
+People who see invented data
+
+With the role Viewer, anonymized data somebody can browse and export the tables with every personal value replaced. They never receive the real ones, and cannot search or sort by them.
+
+---
+
+# Databases
+
+URL: https://mario.web.ap.it/docs/databases/
+
+Create MariaDB databases with their user and copies in one form, set size limits, duplicate them with or without personal data, adopt the ones already on the server, and delete them safely.
+
+Create one
+
+New database asks for a name — lowercase letters, digits, dashes and underscores — and, if you want, a note and a size limit. In the same form:
+
+ A user for it, with a password made on the spot, and what it can do. The password shows on the next page, once.
+
+ Who gets in: only this server, a list of addresses, or anywhere.
+
+ A copy every night at 03:00, kept for a week. Times, S3 and SFTP are on its Backups tab.
+
+Only admins create and delete databases. Everybody else works in the ones assigned to them.
+
+To bring one from elsewhere, import it from another server, or create it here and upload its dump.
+
+Its tabs
+
+TabWhat is there
+DataTables, rows, structure and the diagram: the data browser
+SQLA console with saved queries and execution plans
+AccessAddresses and database users: who gets in
+BackupsCopies, their schedule, restores: backups
+MirrorsRead-only copies that refresh themselves: mirrors
+AnonymizationWhat replaces personal data: anonymization
+MonitorProblems, slow queries, recordings, usage, limits: monitor
+ConnectHost, port and lines to paste: connect your apps
+SettingsNote, size limit, duplicate, delete
+
+Size limit
+
+Set by admins in Settings, in megabytes or gigabytes. At 90% Mario tells you. Over the limit, the users of the database can still read and delete, but not add: they get the right to write back once it is under.
+
+Duplicate
+
+Settings → Duplicate makes a new database with everything this one holds now, which then goes its own way. It can replace personal data on the way, and be reached from the same addresses. For a copy that stays up to date, make a mirror.
+
+Databases Mario did not make
+
+Databases that are already on the server, or that somebody created by hand, are named under the list, each with its Add button. Nothing in them changes; from then on they have the same tabs as the rest. The accounts made by hand keep working, and the checkup points them out.
+
+Delete
+
+Settings → Danger zone. You type the name and confirm your password. Make a last copy first is ticked: if that copy fails, the database is not deleted. The copies already made stay in Backups, where a deleted database can be restored as a new one.
+
+---
+
+# Documentation
+
+URL: https://mario.web.ap.it/docs/
+
+The Mario documentation: install your own MariaDB server on one Ubuntu machine, run it from a panel, decide who connects and from where, keep copies that were tried, and find what is wrong in your queries.
+
+QuickstartTwo DNS records and one command: what the installer asks, what it sets up, and the first connection.
+ DatabasesCreate, duplicate, limit and delete them, or take over the ones that are already there.
+ Users and addressesOne scope per database, limits per user, and the list of addresses each database accepts.
+ BackupsCopies on a schedule, here and on S3 or SFTP, each one restored to prove it works.
+ ProblemsN+1 queries, missing indexes, SQL injection: what the monitor looks for and what to do.
+ The APIA hundred JSON endpoints with an OpenAPI spec, and one call that makes a database ready for a deploy.
+
+Mario in one minute
+
+A database on its own server is the right place for it, until somebody has to look after that server. Mario does:
+
+ MariaDB, as it is — the long-term release from Ubuntu’s archive, reached directly on port 3306 with TLS. No proxy in between, no driver of ours: whatever speaks MySQL works.
+
+ Access you can explain — a user has one scope on each database, a database has a list of addresses. Whoever is not in the list finds the port closed.
+
+ Copies you can trust — on a schedule, elsewhere too, and restored into an empty database to prove it. Mirrors with a history. Copies without personal data for developers.
+
+ Eyes on the queries — slow ones, N+1, missing indexes, injection attempts, in plain words with the fix.
+
+ A server that keeps itself — tuned to its memory and disk, with swap that grows and shrinks, and updated every night with a way back.
+
+Where to go next
+
+Connect your appsLaravel, PHP, Node.js, Python and the command line, with the certificate checked.
+AnonymizationWhat replaces names, emails and phone numbers in the copies that leave production.
+PerformanceWhat Mario sets, from what, and how to have it your way.
+UpdatesMario, MariaDB and Ubuntu: when, how, and the way back.
+The CLImario on the server: status, admins, tokens, updates, tuning, firewall.
+Try it on your laptopThe whole panel with sample databases, in one container.
+
+ Prefer to read it all at once? The whole documentation is one plain-text file for you or your agent: llms-full.txt. Its index is llms.txt.
+
+---
+
+# Domains and certificates
+
+URL: https://mario.web.ap.it/docs/domains/
+
+The two names of a Mario server, how MariaDB gets a Let’s Encrypt certificate that applications can check, how to move to another domain without downtime, and private networks.
+
+Two names, or one
+
+Applications connect to the first, people open the second; they can be the same. Both point at this server with an A or AAAA record. Behind Cloudflare, the name of the database must be DNS only: its proxy does not carry MariaDB.
+
+The certificate of MariaDB
+
+Caddy asks Let’s Encrypt for both and renews them. Every hour, if the one of the database changed, MariaDB gets it and reads it again without closing a connection. Port 80 must stay reachable for that. The checkup tells you if it is about to expire.
+
+Move to another name
+
+Settings → Domains, or on the server:
+
+Terminal
+sudo mario domains set --database db.example.org --panel panel.example.org
+
+Point the DNS first. Mario answers on the old name and the new one until the new certificate is there, then switches. If it does not come within two minutes, everything goes back as it was, and the old name never stopped working.
+
+ After moving the database, change the host in your applications: the Connect tabs already show the new one. As long as the old name points here they still connect, but the certificate no longer matches it.
+
+ After moving the panel, passkeys are removed — they belong to the old domain — and people add theirs again; update the callback address at your single sign-on provider.
+
+On a private network
+
+Where Let’s Encrypt cannot reach the server, install with --internal-tls, or put CADDY_TLS=internal in /etc/mario/server.env and run sudo mario update ensure. The server signs its own certificates, and the Connect tab offers the file of its authority for applications to check them with.
+
+---
+
+# Email, for password resets and codes
+
+URL: https://mario.web.ap.it/docs/email/
+
+How the Mario panel sends email — SMTP, Resend, Amazon SES, Postmark, Mailgun, Cloudflare or sendmail — set in Settings → Email with a test message, or in panel/.env: password resets, codes by email and notifications.
+
+From the panel
+
+Open Settings, then Email, and confirm it is you (admins only). Pick how the panel sends in Sending, fill in what that way needs and the sender address and name; then Save.
+
+SendingWhat it needs
+SMTP serverHost, port, encryption, user name and password.
+ResendAn API key (re_…) with sending access.
+Amazon SESAn access key ID and secret of an IAM user allowed ses:SendEmail and ses:SendRawEmail, and the region (SES API v2).
+PostmarkA server API token and, if not the default, the message stream.
+MailgunThe sending domain, an API key, and the region of the account (US or EU).
+Cloudflare EmailThe account ID and an API token.
+Sendmail on this serverNothing: /usr/sbin/sendmail -bs -i, so Postfix, Exim or msmtp must be installed and able to deliver.
+Do not sendNothing: each message goes to the log.
+
+The drivers of every provider are installed with the panel: nothing to add with Composer.
+
+Send test sends a message with the saved settings, to your email or another address. When it fails, the page shows the mail server’s own answer — a wrong password, a refused sender, a port that does not answer — so there is nothing to look for in the logs.
+
+ What is saved wins over panel/.env. The page says which the panel uses now. Use panel/.env forgets what is saved and goes back to the MAIL_* lines.
+
+ The password, API keys and tokens are stored encrypted with APP_KEY, never shown again, and never written to the audit log; an empty field keeps the saved one. If APP_KEY changes, type them again.
+
+ Do not send: write each message to the log is the setting for a server without email.
+
+Encryption
+
+ChoicePortWhat it does
+STARTTLS587Plain connection, then TLS before anything is sent. Required: if the server does not offer it, nothing is sent.
+TLS465TLS from the first byte.
+None25 or otherFor a relay on this server or the local network only: the password and the messages travel in clear.
+
+SMTP hosts of common providers
+
+Most providers also take SMTP, if you prefer it to their API:
+
+ProviderHostPortEncryption
+Mailgunsmtp.mailgun.org587STARTTLS
+Amazon SESemail-smtp.<region>.amazonaws.com587STARTTLS
+Brevosmtp-relay.brevo.com587STARTTLS
+Postmarksmtp.postmarkapp.com587STARTTLS
+Gmailsmtp.gmail.com587STARTTLS (with an app password)
+Any SMTP serverits host587 / 465STARTTLS / TLS
+
+Many providers send only from an address of a domain you verified with them: if the test is refused, look at the sender address first.
+
+In panel/.env
+
+/opt/mario/panel/.env
+MAIL_MAILER=smtp
+MAIL_HOST=smtp.example.com
+MAIL_PORT=587
+MAIL_USERNAME=your-smtp-user@example.com
+MAIL_PASSWORD=your-smtp-password
+MAIL_SCHEME=smtp
+MAIL_FROM_ADDRESS=noreply@yourdomain.com
+MAIL_FROM_NAME="Mario Panel"
+
+MAIL_SCHEME is smtp (STARTTLS, port 587) or smtps (TLS from the start, port 465); tls and ssl, which earlier versions wrote, are read as those two. Then rebuild the configuration cache:
+
+Terminal
+sudo mario artisan config:cache
+
+Without email
+
+Reset links stay in panel/storage/logs/laravel.log, readable on the server. Or skip the link altogether and set a new password from the server with sudo mario admin — see People and roles.
+
+---
+
+# The firewall
+
+URL: https://mario.web.ap.it/docs/firewall/
+
+How Mario keeps port 3306 closed to every address that no database lists, with an nftables table of its own that follows the panel, and blocks the addresses that keep guessing passwords.
+
+How it works
+
+MariaDB already refuses who is not listed. The firewall makes sure they do not even get an answer: no version, no sign-in to try, no bug to reach.
+
+ The addresses of all databases together get through to MariaDB, which then decides database by database.
+
+ A change in the Access tab is there in a second. A check every minute catches anything that was missed.
+
+ If one database is open to anywhere, the port is open to everybody, and MariaDB is the guard for the others.
+
+ Local connections always work. The rules of the last time are loaded at boot, before the network is.
+
+Those who keep trying
+
+An address with 100 refused sign-ins between yesterday and today is blocked, and let in again once those days have passed. The number is in Monitor → Limits and alerts; empty, nobody is blocked. An address that is in a list is never blocked: it is an application with an old password, and you are told.
+
+On, off, and what is open
+
+Terminal
+sudo mario firewall status
+sudo mario firewall off
+sudo mario firewall on
+
+Also from Monitor → Limits and alerts, which says what is open. It is on after the installation, unless you asked for --no-firewall.
+
+With other firewalls
+
+Mario only has a say on the port of MariaDB, in an nftables table called inet mario. ufw, your own rules and your provider’s firewall stay as they are, and what they close stays closed. If your provider has one, open 3306 there to everybody and let Mario choose — or repeat your addresses for a second fence.
+
+For the rest of the server you need very little:
+
+Terminal
+sudo ufw allow 80,443/tcp
+sudo ufw allow 3306/tcp
+sudo ufw allow from 198.51.100.7 to any port 22 proto tcp
+sudo ufw enable
+
+---
+
+# Mario — Your own MariaDB server, with a panel and an API
+
+URL: https://mario.web.ap.it/
+
+Turn an Ubuntu server into a MariaDB server you can hand out: databases and users by IP address, tested backups to S3 and SFTP, mirrors, anonymized copies, a monitor that finds N+1 queries, automatic tuning and updates. Open source.
+
+v1.0.0The first release: it finds your N+1 queries too
+ Your own MariaDBthat looks after itself.
+
+ Mario turns an Ubuntu server into a database server you can hand out: databases and users from a clean panel or an API, open only to the addresses you list; copies that were tried, mirrors, data without the people in it; and a monitor that tells you which query to fix, and how.
+
+ Install Mario
+ Watch it work
+
+ $curl -fsSL https://raw.githubusercontent.com/andreapollastri/mario/main/scripts/autoinstall.sh | sudo bash
+ one command
+
+ It is just MariaDB. Tuned, watched, copied, updated. Nothing to rent.
+
+ the real panel, in motion
+
+ Works with everything that speaks MySQL
+ Laravel
+Symfony
+WordPress
+Node.js
+Python
+Metabase
+TablePlus
+DBeaver
+
+ Why
+ A managed database.
+Managed by your own server.
+
+ Putting the database on a server of its own is the easy part. Then come the users, the firewall, the backups nobody tried, the config file with the wrong numbers, and the query that is slow since Tuesday. That is the part Mario does.
+
+ “who can reach this database?”
+
+ A list, not a guess
+
+ Each database has the addresses it accepts, with a note each. Everybody else finds the port closed. Users have one scope per database, from read to full.
+
+ “do the backups work?”
+
+ They were restored last night
+
+ Each copy goes into an empty database, is counted, and thrown away. Then to S3 or SFTP, encrypted, with a retention of its own.
+
+ “the site is slow, no idea why”
+
+ It names the query
+
+ Slow ones, missing indexes, N+1: found in what your application really sends, with the line to change and the index to add.
+
+ “can I have a dump of production?”
+
+ Yes, without the people
+
+ A mirror refreshed every night where names, emails and phone numbers are invented — and relations still hold.
+
+ “which my.cnf do I copy?”
+
+ Set for this server
+
+ Memory, processors and disk decide the settings, again when they change. The swap grows when it is needed and shrinks when it is not.
+
+ “when did we last update it?”
+
+ Tonight, at two
+
+ Ubuntu, MariaDB and Mario, after the copies finish, with a check at the end and a way back.
+
+ How it works
+ MariaDB in front. Everything else behind.
+
+ Your applications talk to MariaDB, with their own drivers, over TLS. Mario prepares it, watches it and copies it from the side — so there is nothing new that can break between the two.
+
+ Listed, and not
+forge@web:~$ mariadb -h db.example.com -u shop_app -p shop
+Welcome to the MariaDB monitor.
+shop> SELECT COUNT(*) FROM orders;
+| 9600 |
+# the same user, from a café:
+you@laptop:~$ mariadb -h db.example.com -u shop_app -p shop
+ERROR 2002 (HY000): Can't connect to server on 'db.example.com' (110)
+✓ Not in the list: not even a password prompt.
+
+ Your applications
+
+ any driverfirewallMariaDB :3306
+
+ The firewall lets in the addresses of your lists. In MariaDB a user exists only from the addresses of the databases they use.
+
+ You
+
+ browser, APICaddy :443the panelMariaDB
+
+ What people browse, edit and type runs with an account limited to that database and to their role.
+
+ Every night
+
+ 02:00 Ubuntu, MariaDB02:30 Mario03:00 copies05:20 checkup
+
+ The architecture, piece by piece
+
+ Install
+One command on a fresh Ubuntu 26.04: MariaDB, the panel, certificates, firewall, tuning.
+
+ Create a database
+With its user, its addresses and its nightly copy in the same form — or in one API call.
+
+ Paste the lines
+Laravel, PHP, Node.js, Python: host, user, password and TLS, ready to copy.
+
+ Get on with it
+Mario copies, checks, tunes and updates, and speaks up when something needs you.
+
+ 01 — Find what is wrong
+ It finds the N+1 you shipped on Friday
+
+ Record a minute of production. Mario sees every query, puts them back into the requests they came from, and tells you what it would tell a colleague: this list asks for its customers one by one, that search reads the whole table, somebody is trying ' OR 1=1 on the login.
+
+ N+1, repeated queries, writes one row at a time, forgotten transactions
+
+ Missing indexes, with the plan drawn and the CREATE INDEX to run
+
+ SQL injection, tried or succeeded; passwords in clear; weak hashes
+
+ A checkup every night: structure, access, copies, counters about to run out
+
+ Nothing to install in the application, whatever it is written in
+
+ What it looks for
+
+ Order::with('customer')
+
+ 02 — Access
+ Who gets in, and from where
+
+ “Allow 3306 from anywhere” is how databases end up for sale. Here every database has its list, every user its scope, and the firewall follows the lists by itself.
+
+ Addresses and networks, IPv4 and IPv6, with a note on each
+
+ Read · Read and add · Read and write · Full, database by database
+
+ Limits per user: connections, seconds per query, queries an hour
+
+ TLS required, with a certificate your applications can check
+
+ Can’t connect? tells you exactly which check fails
+
+ Users and addresses
+
+ 03 — Copies and mirrors
+ A copy you never restored is a hope
+
+ So Mario restores them. Every six hours for three days, every night for a month, every Sunday for a year: each rule has its retention, and each copy a mark that says when it was tried.
+
+ To S3 — Amazon, R2, Spaces, B2, Hetzner, MinIO… — or SFTP, encrypted before they leave
+
+ Restore everything, some tables, or into a new database; what was there is copied first
+
+ Download and upload normal .sql.gz files, up to 20 GB
+
+ Mirrors: read-only copies that refresh themselves, keep a history, and freeze when the source loses its rows
+
+ Backups
+
+ the green ones were restored
+
+ 04 — Anonymization
+ Production’s shape, with nobody in it
+
+ Decide once what each column becomes. Mirrors, copies, exports and the people you invite as Viewer, anonymized data all get the invented version — the database itself never changes.
+
+ Proposals for every column, with an example beside each
+
+ Names, addresses and documents in the language you choose
+
+ The same value always becomes the same one, so joins still work
+
+ Texts inside JSON and free notes too
+
+ Anonymization
+
+ 05 — Data
+ Look inside without another client
+
+ Browse and edit rows, follow foreign keys, change the structure, draw the diagram, write SQL. With the rights of your role, inside that database — enforced by MariaDB, not by a menu that hides things.
+
+ Search, filters, CSV in and out
+
+ Forms that know the type of each column, and notice if somebody else changed the row
+
+ A diagram from the foreign keys, as SVG if you want it
+
+ A console with saved queries, plans, and a limit so that a mistake ends
+
+ The data browser
+
+ MariaDB · MySQLImport, export, on repeat
+ Amazon S3 · R2Copies, elsewhere
+ Spaces · B2 · WasabiCopies, elsewhere
+ Hetzner · Scaleway · MinIOCopies, elsewhere
+ JohnnyYour own S3
+ SFTP serverA VPS, a NAS, a storage box
+ Slack · Discord · TelegramTold when it matters
+ Email · webhooksSigned, if you want
+
+ 06 — The server
+ Tuned to the machine it is on
+
+ MariaDB’s own defaults use 128 MB, whatever you pay for. Mario looks at the memory, the processors and the disk, sets twenty-four values from them, and explains each one. Resize the server and it does it again.
+
+ Buffer pool, connections, redo log, threads and disk settings
+
+ Fast, or safe to the last commit: you choose
+
+ Swap that follows: more when memory runs short, less after half an hour of calm
+
+ Ubuntu, MariaDB and Mario updated at night, with a rollback
+
+ Performance
+
+ 07 — The panel
+ A panel you will actually open
+
+ One bar on top, one page per database, light and dark. Admins see the server; everybody else sees their databases.
+
+ Databases, space, queries and connections, what is wrong and the latest copies, at a glance.
+
+ Size, tables, who can reach each one, and its last copy.
+
+ What was seen, what to do, and often the SQL. They go away by themselves when they are solved.
+
+ Grouped by shape and sorted by the time they took in all.
+
+ Processor, memory, connections and queries of the server, up to 30 days back.
+
+ Columns, indexes and foreign keys, in both directions, to read and to change.
+
+ One statement or many, with plans and saved queries.
+
+ Its scope on each database, its limits, its password, and a lock.
+
+ In from an old server, out to another one, once or every night.
+
+ One role on each database, down to “sees invented data only”.
+
+ ⌘K, Ctrl K or / — any page or database by typing its name.
+
+ The panel follows the system, or the switch in the bar.
+
+ Try it on your laptop
+
+ 08 — The API
+ A database for a deploy, in one call
+
+ A hundred endpoints do what the panel does with databases. A staging environment, a database per customer, a copy before a migration: one line in your pipeline.
+
+ Tokens limited by address, database, rate and date
+
+ The answer has an env ready for the application
+
+ An OpenAPI spec at /api/openapi.yaml, and a page to try it at /api/docs
+
+ Long work is a task you can follow, or a signed webhook
+
+ The API
+
+ A database for a customer
+curl -X POST https://panel.example.com/api/databases/provision \
+ -H "Authorization: Bearer $MARIO_TOKEN" \
+ -H "Content-Type: application/json" \
+ -d '{"name": "acme", "networks": ["203.0.113.24"]}'
+
+ 201 Created
+{
+ "data": {
+ "database": { "name": "acme", … },
+ "user": { "name": "acme", "require_tls": true, … },
+ "env": {
+ "DB_CONNECTION": "mariadb",
+ "DB_HOST": "db.example.com",
+ "DB_PORT": 3306,
+ "DB_DATABASE": "acme",
+ "DB_USERNAME": "acme",
+ "DB_PASSWORD": "…",
+ "MYSQL_ATTR_SSL_CA": "/etc/ssl/certs/ca-certificates.crt"
+ },
+ "backup_plan": { "enabled": true, … }
+ }
+}
+
+ Secure by default
+ Closed, until you open it
+
+ After the installation nobody can reach a database from outside. You add the addresses, one by one, and each has a note that says why it is there.
+
+ The rest is what a client’s questionnaire asks for: where the data is, who can reach it, who did, whether it is encrypted on the way, whether the copies work.
+
+ Security, in detail
+
+ A firewall that followsPort 3306 opens to your lists, and to nobody else
+ TLS with a real certificateLet’s Encrypt, on MariaDB too
+ Strong sign-inPasskeys, a second factor, single sign-on
+ RolesOne for each person on each database
+ Audit logSign-ins, changes, SQL that was run
+ Injections, noticedAnd who keeps guessing passwords
+ Copies out of reachEncrypted, on another provider
+ Open source, MITRead every line; no licence, no lock-in
+
+ 1command to install
+
+ 37kinds of problem it looks for
+
+ 100API endpoints
+
+ 0lines to add to your application
+
+ Who it is for
+ One server, four jobs
+
+ The same machine holds the production of one client, the staging of another, and the copy developers work on.
+
+ Developers & freelancersThe database, off the web server
+One server for the databases of all your projects, each one with its user, its addresses and its copies.
+Lines ready for the .env
+N+1 and slow queries, explained
+The demo on your laptop
+n+1
+ AgenciesA database per client
+One API call for each. Give the client a login that sees only theirs — or only invented data.
+A role on each database
+Size and query limits
+Audit log of who did what
+provision
+ TeamsProduction’s shape on every laptop
+A mirror without personal data, fresh every morning, that everybody can use and nobody can break.
+Anonymized mirrors
+Duplicates for a risky migration
+Read-only users for reports
+mirror
+ SysadminsOne server less to nurse
+Updated, tuned and copied by itself, and it tells you when it is not. Every file it writes is documented.
+Nightly updates with rollback
+Copies tried and sent elsewhere
+Slack, Telegram, webhooks
+updates
+
+ Quickstart
+ From a fresh server to your first query
+
+ Ubuntu 26.04, two DNS records, one command. Pick a step to watch it run.
+
+Click the terminal to skip to the end of a step. These are the installer’s own questions and lines, shortened; the full walkthrough is in the Quickstart.
+
+Step 1 — Point the DNS
+ubuntu@vps:~$ curl -4 -s ifconfig.me
+203.0.113.10
+# the address of this server; now the two names you chose:
+ubuntu@vps:~$ dig +short db.example.com panel.example.com
+203.0.113.10
+203.0.113.10
+✓ Both names point here: Let’s Encrypt can issue their certificates.
+
+ Read the full guide
+
+ QuestionsAsked before installing
+
+ Is Mario free?
+Yes. Mario is open source under the MIT license: install it on as many servers as you like. You pay for the server, and for the storage of your copies if you send them elsewhere.
+Is it a real MariaDB?
+Yes: the package of Ubuntu 26.04, version 11.8, a long-term release. Applications connect to it directly on port 3306, with TLS. Nothing of Mario is between them and the database, and if the panel is down they do not notice. See how it works.
+What do I need to install it?
+A fresh Ubuntu 26.04 server with sudo, 1 GB of memory or more, and one or two DNS records that point at it. One command does the rest in about a minute. See the Quickstart.
+Does it work with Laravel?
+With the mariadb connection Laravel already has: the panel gives you the lines of the .env, encryption included. And when the monitor finds an N+1, it tells you which relation to load. It works as well with anything else that speaks MySQL. See Connect your apps.
+Can I bring my databases from RDS, Cloud SQL or an old server?
+Yes, from any MariaDB or MySQL server you can reach, once or every night until you are ready to switch. Or upload a dump. See Transfers.
+How do I know my backups work?
+Mario restores each copy into an empty database, counts its tables and rows, and throws it away. The list shows when it did. Copies also go to S3 or SFTP, encrypted if you want. See Tried, not assumed.
+Is it a cluster?
+No. It is one server that looks after itself: no replicas, no automatic failover, no point-in-time recovery. For many applications one good server with copies elsewhere is enough, and simpler to live with. See what Mario is not.
+Can I try it without a server?
+Yes, on your laptop with Docker: git clone, then demo/up.sh. It comes with sample databases, an application that uses them badly, and problems to find. See Try it on your laptop.
+
+ Your own MariaDB.
+Looked after.
+
+ One command on a fresh server. Your first database — closed to strangers, copied and watched — before the coffee is cold.
+
+ $curl -fsSL https://raw.githubusercontent.com/andreapollastri/mario/main/scripts/autoinstall.sh | sudo bash
+
+ Get started Star on GitHub
+
+---
+
+# How it works
+
+URL: https://mario.web.ap.it/docs/how-it-works/
+
+The pieces of a Mario server: MariaDB reached directly, Caddy for certificates and the panel, a Laravel panel with an API, a few root tools, and what each one may do.
+
+The pieces
+
+A Mario server
+applications ──TLS──▶ :3306 nftables: only the listed addresses
+ └─▶ MariaDB 11.8 # users exist only from those addresses
+ ▲ local socket
+browser, API ──TLS──▶ :443 Caddy ─▶ PHP-FPM ─▶ the panel (Laravel)
+ ├─▶ mariadb-dump, mariadb, rclone # copies, mirrors, transfers
+ └─▶ sudo mario … # a few exact commands, as root
+cron, systemd ──────▶ mario update · mario tune · mario domains certificate
+
+PieceWhat it does
+MariaDBFrom Ubuntu’s archive, long-term release. Applications connect to it with their own drivers: nothing of Mario is on that path, and a panel that is down changes nothing for them.
+CaddyGets and renews the Let’s Encrypt certificates, serves the panel, and hands MariaDB the certificate of its name.
+The panelA Laravel application with its own data in SQLite, away from the databases it manages. It signs in to MariaDB over the local socket.
+The mario toolsWhat needs root: updates, domains, tuning, the firewall. The panel may start exactly those commands, listed one by one in /etc/sudoers.d/mario-panel.
+
+How access is enforced
+
+A MariaDB account is a name and the place it connects from. For each user Mario makes one account per address or network of the databases they use, with the rights of their scope there: shop_app@203.0.113.24 can write to shop, shop_app@localhost too, and shop_app from anywhere else does not exist. MariaDB refuses the connection before it looks at the password.
+
+In front of it, an nftables table of Mario’s own drops the packets of everybody who is in no list at all. The two follow the lists by themselves: see Users and addresses and The firewall.
+
+People of the panel never use those accounts. When somebody browses a database, runs SQL or restores a copy, the panel works through an account of that database alone, limited to their role — so SQL typed in the console cannot leave the database it was opened on, whatever it says.
+
+Work in the background
+
+Copies, restores, mirrors, transfers and recordings are tasks: each one is a process of its own, started by the panel or by the scheduler that cron runs every minute. There is no queue worker to keep alive. Two run at the same time, the others wait; Activity shows them, with what they said and how long they took.
+
+What happens at night
+
+When (UTC)What
+02:00Every Ubuntu package to its newest version, MariaDB included (how)
+02:30Mario to the newest build of its channel
+03:00The default hour of the copies; each database has its own schedule
+04:00The default hour of the mirrors
+04:40The accounts of MariaDB compared with what the panel says, and put right
+05:20The checkup: structure, copies, access and passwords of every database
+
+What Mario is not
+
+ Not a cluster. One server, one MariaDB. For another copy elsewhere, use mirrors, transfers or copies on S3; there is no automatic failover.
+
+ Not point-in-time recovery. You go back to a copy, not to a second. Copy every hour if a day is too much to lose.
+
+ Not a fork. MariaDB, Caddy and PHP are Ubuntu’s own packages. Remove Mario and they keep working.
+
+---
+
+# Limits and alerts
+
+URL: https://mario.web.ap.it/docs/limits/
+
+Keep one application from taking the whole MariaDB server: connections and queries per user, queries that are stopped, idle transactions, size limits, API rate limits, and the thresholds of the alerts.
+
+Where they are
+
+OnWhat you can limitWho enforces it
+A database userConnections at once; seconds per query; queries, changes and new connections in an hourMariaDB: the statement fails with its own error
+A databaseSeconds a query can run; seconds a transaction can sit idle; sizeMario, which looks every 15 seconds: it stops the query, or closes the connection, and says so
+The serverConnections, for all and for one user; idle connections; how long to wait for a locked row; the largest statementMariaDB
+An API tokenRequests a minute, addresses, databases, daysThe panel
+
+The limits of a database apply to its applications, not to Mario’s own copies and restores.
+
+ Start from the seconds a query can run on the databases with a public website: 30 is generous. An idle transaction keeps its locks: 60 seconds are plenty for nearly everybody.
+
+The server
+
+Monitor → Limits and alerts, for admins. The number of connections follows the memory of the server unless you set it here.
+
+When you are told
+
+WhatUsual threshold
+A query is slow after1 second
+Slow queries of one database in an hour30
+A query has been running for300 seconds
+A query has been waiting for a lock for30 seconds
+Connections in use80% of the limit
+Processor busy for ten minutes90%
+Memory in use95%
+Swap in use75%
+Sign-ins refused in an hour50
+Disk, and the size limit of a database90%
+
+All but the last can be changed or emptied, for the server or for one database. What stays true is said once, not every minute. Where it is said: Notifications.
+
+---
+
+# Try it on your laptop
+
+URL: https://mario.web.ap.it/docs/local-demo/
+
+Run the whole Mario panel on your computer with Docker: MariaDB, sample databases with their traffic, copies on an SFTP server, problems to find, in one container.
+
+Start it
+
+Terminal
+git clone https://github.com/andreapollastri/mario.git
+cd mario
+demo/up.sh
+
+You need Docker and nothing else. The first time takes a few minutes: it builds the image, starts MariaDB and fills it. Then open http://127.0.0.1:8098:
+
+EmailPasswordWho
+demo@mario.testmario-demoAn admin
+
+What is in it
+
+ A shop with customers, orders, products and payments, a crm, a blog and an analytics database, and mirrors — one of them without personal data.
+
+ An application that uses the shop, and not too well: the N+1, the missing index and the injection of Monitor are real.
+
+ Copies here and on an SFTP server, a month of charts, people with different roles.
+
+What belongs to a real server — updates, domains, tuning, the firewall — is pretended: the pages work, nothing is changed.
+
+Connect to it
+
+Terminal
+mariadb --host=127.0.0.1 --port=13306 --user=YOUR_USER --password --skip-ssl shop
+
+with a user you create in the panel, from Database users.
+
+Stop it
+
+Terminal
+demo/down.sh
+demo/down.sh --wipe
+
+The second one also forgets the data. Ports taken? MARIO_DEMO_PORT=8099 MARIO_DEMO_DB_PORT=13307 demo/up.sh.
+
+Work on Mario
+
+The panel is a Laravel application with no build step: PHP 8.5, Composer, and CSS and JavaScript as they are. The tests need a MariaDB they can fill and empty:
+
+Terminal
+cd panel
+composer install
+cp .env.example .env && php artisan key:generate
+MARIO_TEST_DB_HOST=127.0.0.1 MARIO_TEST_DB_PORT=3306 MARIO_TEST_DB_USERNAME=root MARIO_TEST_DB_PASSWORD=secret php artisan test
+
+---
+
+# Mirrors
+
+URL: https://mario.web.ap.it/docs/mirrors/
+
+Read-only MariaDB databases that refresh themselves on a schedule from another database, here or on another server, keep a history, can replace personal data, and freeze when the source loses its rows.
+
+What for
+
+ Development and tests on the real shape and size, with invented people in it, fresh every morning.
+
+ Reports that would slow production down.
+
+ Yesterday, one click away: “what did this row say before the import?”
+
+ A second home for a database that lives on another server: mirror it here.
+
+Make one
+
+From the Mirrors tab of a database, or New mirror in Databases for one on another MariaDB or MySQL server. Give it a name, one or more rules — every hour, 6 or 12 hours, every day, every week — and for how many days to keep each state. By default every day at 04:00, kept for 14 days. Admins make mirrors.
+
+It has its own addresses and users, like any database. Whatever scope a user has, on a mirror it is Read: only Mario writes there. While a run prepares the new state, applications keep reading the previous one; then every table changes place in a single statement. Triggers and events are not copied: a mirror does nothing by itself.
+
+History
+
+Each run keeps its copy. Restore one into the source, or into a new database, or download it. Old ones expire by their rule.
+
+It freezes
+
+If the source suddenly has far fewer rows or tables — a quarter of them gone — the mirror does not follow. It keeps what it had, nothing in its history expires, and the admins are told. Then a person decides:
+
+ the data was lost by mistake: restore it from the mirror;
+
+ the source is right, somebody cleaned up: Accept, and it goes on from there.
+
+The threshold is MARIO_MIRROR_FREEZE_PERCENT, see Configuration.
+
+---
+
+# Monitor
+
+URL: https://mario.web.ap.it/docs/monitor/
+
+See what a MariaDB server is doing: slow queries grouped by shape with their plan, live queries and locks, processor, memory and connections over time, refused sign-ins, the error log.
+
+Monitor in the top bar is the whole server, for admins. Each database has its own Monitor tab, for its managers. Metrics are kept for 30 days.
+
+Slow queries
+
+MariaDB writes down every query that takes longer than a second (Monitor → Limits and alerts changes that). Mario groups them by shape — the same query with other values is one line — and sorts them by the time they took in all, which is usually where to start. A query that takes two seconds once a day matters less than one that takes a second every second.
+
+Open one for its thirty days, its slowest run with the values it had, its plan drawn step by step, and — when an index would help — the CREATE INDEX to run. Mario tells you when it is worth it; it never adds one by itself.
+
+Live
+
+Who is connected, from where, what runs now and for how long. A query waiting for a lock names the one that holds it. Stop a query, or close a connection, from there.
+
+Usage
+
+Of each database: size, rows read and changed, connections, its largest tables, over 24 hours, 3, 7 or 30 days.
+
+The recorder
+
+Slow queries are only part of the story: an N+1 is made of fast ones. The recorder keeps every query of a database for 30 seconds to 15 minutes, and tells you what your application is really doing. See Problems.
+
+Refused sign-ins
+
+From which addresses, as which users, since when. Names you know from an address you know are an application with an old password; root and admin from addresses you do not know are somebody trying. With the firewall on, an address is blocked after 100 of them in two days.
+
+Error log
+
+The end of MariaDB’s own log, with a search box and the levels: errors, warnings, notes.
+
+Performance
+
+How MariaDB is set for this server and why, with the swap: see Performance.
+
+---
+
+# Notifications
+
+URL: https://mario.web.ap.it/docs/notifications/
+
+What Mario tells you and where: the bell of the panel, email, signed webhooks, Slack, Discord and Telegram; failed backups, slow queries, N+1, injections, full disks, updates and refused sign-ins.
+
+Events
+
+GroupWhat
+ErrorsA backup failed, did not pass its restore test, or did not reach S3 or SFTP · a mirror could not be refreshed · a restore, a duplicate or a transfer failed · an update failed · MariaDB does not answer, or was restarted
+PerformanceMany slow queries · a query running for too long, stopped by its limit, or waiting for a lock · deadlocks · a problem found: N+1, a missing index, a counter near its end · processor, memory or swap at their limit
+Space and limitsThe disk almost full · a database near its size limit, or over it · connections near their limit
+Backups and transfersA backup finished · a restore, a duplicate or a transfer finished
+UpdatesA new version is available · Mario was updated
+Sign-ins and securitySQL injection, or an attempt · a security problem · a database opened to any address · MariaDB refuses many sign-ins · too many failed sign-ins on the panel · an admin signed in · a panel user or a database user created · a mirror froze after its source lost data
+
+A few chatty ones — a backup finished, an admin signed in, a deadlock, a database user created — are not in the bell unless you add them. The thresholds are in Limits and alerts.
+
+The bell
+
+It counts what you have not read, and each entry links to what it is about. Admins get the events picked in Settings → Notifications → In the panel; the managers of a database get what is about their databases.
+
+Channels
+
+Settings → Notifications → Add a channel: a name, where it goes, the events it wants. Send a test checks it at once.
+
+ChannelWhat it needs
+EmailOne or more addresses, and email set up
+WebhookA URL and, if you want, a secret for the signature
+SlackAn incoming-webhook URL
+DiscordA channel webhook URL
+TelegramA bot token and a chat id
+
+URLs, tokens and secrets are stored encrypted.
+
+Webhooks
+
+Text
+POST /hooks/mario
+X-Mario-Event: problem.found
+X-Mario-Timestamp: 1775012400
+X-Mario-Signature: sha256=5f1c…
+
+{
+ "event": "problem.found",
+ "level": "warning",
+ "title": "shop: N+1 queries",
+ "body": "…",
+ "url": "https://panel.example.com/databases/shop/monitor/problems",
+ "database": "shop",
+ "context": { … },
+ "app": "Mario Panel",
+ "panel": "https://panel.example.com",
+ "sent_at": "2026-04-01T03:00:00+00:00"
+}
+
+With a secret, the signature is the HMAC-SHA256 of the timestamp, a dot and the body. Refuse a request that does not match, or that is old:
+
+PHP
+$expected = 'sha256='.hash_hmac('sha256', $request->header('X-Mario-Timestamp').'.'.$request->getContent(), $secret);
+
+abort_unless(
+ hash_equals($expected, (string) $request->header('X-Mario-Signature'))
+ && abs(time() - (int) $request->header('X-Mario-Timestamp')) < 300,
+ 401,
+);
+
+---
+
+# Performance and swap
+
+URL: https://mario.web.ap.it/docs/performance/
+
+How Mario tunes MariaDB by itself: buffer pool, connections, redo log and disk settings from the memory, processors and disk of the server, a safe and a fast profile, and swap that grows and shrinks.
+
+What it sets
+
+The system, PHP and Caddy get their part of the memory first, then the connections; what is left is the buffer pool, where MariaDB keeps the data it uses. Some examples:
+
+ServerBuffer poolConnectionsRedo logSwap to begin with
+1 GB, 1 processor, SSD400 MB6096 MB1.75 GB
+2 GB, 2 processors, SSD1 GB110256 MB2 GB
+4 GB, 2 processors, NVMe2.4 GB200512 MB4 GB
+8 GB, 4 processors, NVMe5.4 GB3802 GB4 GB
+16 GB, 8 processors, NVMe10.9 GB7404 GB4 GB
+64 GB, 16 processors, NVMe48 GB1,0008 GB4 GB
+
+ The disk decides how much work InnoDB gives it at once — 2,000 operations a second on NVMe, 1,000 on an SSD, 200 on spinning disks — and whether it groups neighbouring pages.
+
+ The processors decide how many threads read, write and clean up.
+
+ The query cache is off: on servers with more than one processor it costs more than it gives.
+
+ If memory runs short, MariaDB 11.8 gives some of the buffer pool back by itself, down to a floor, instead of being killed; the kernel is also told to end anything else before it.
+
+What can change while MariaDB runs changes at once. For the rest the page says that a restart is due and offers it — a few seconds, and never while a copy or a restore is running. Resize the server and Mario notices within two minutes.
+
+Your choices
+
+ChoiceValuesWhat it means
+ProfileFast, SafeFast writes commits to the disk once a second: a crash of the server — not of MariaDB — can lose the last second. Safe waits for the disk at every commit: for payments and orders. Writing is slower.
+Memoryautomatic, or a percentageThe part of the memory for the buffer pool. Lower it when something else runs on the server.
+Connectionsautomatic, or a numberAt the same time, for all databases together.
+Swapautomatic, off, or gigabytesSee below.
+Automaticon, offOff: Mario leaves the settings as they are, whatever happens to the server.
+
+From Monitor → Performance, or sudo mario tune set profile=safe memory=50.
+
+Swap that follows
+
+A database server should not swap — but the night a report asks for twice the memory, swap is the difference between slow and dead. With automatic:
+
+ it starts with a file of 2 to 4 GB, never more than a tenth of the free disk;
+
+ when more than 75% of it is in use, another file is added, up to twice the memory of the server, always leaving a tenth of the disk free;
+
+ after half an hour of calm, the last one is taken away again;
+
+ vm.swappiness is 10, so memory comes first, and compressed swap in memory (zswap) is in front of the disk where the kernel has it.
+
+A swap file or partition of yours counts, and is never touched. In a container the swap belongs to the host, and Mario leaves it alone.
+
+Settings of your own
+
+Mario writes /etc/mysql/mariadb.conf.d/90-mario-tuning.cnf again at every change. Yours go in a file that comes after it, which wins and is never touched:
+
+/etc/mysql/mariadb.conf.d/99-local.cnf
+[mariadbd]
+innodb_ft_min_token_size = 2
+long_query_time = 0.5
+
+The rest is in the queries
+
+No setting makes up for a missing index. When the server is busy, start from Slow queries and Problems.
+
+---
+
+# Problems it finds
+
+URL: https://mario.web.ap.it/docs/problems/
+
+Mario records the queries of an application and finds N+1 queries, missing indexes, writes one row at a time, SQL injection and passwords in clear, with the fix; a nightly checkup looks at structure, access and copies.
+
+A minute of the sample shop, recorded: the N+1 behind the list of orders, and a condition that should not be there.
+
+The recorder
+
+Monitor → Problems → Record its queries, on a database: every query it receives, for 30 seconds, 1, 3, 5 or 15 minutes. Mario splits what each connection sent into requests, and looks at each one the way you would with a debug bar — except that the application needs nothing installed, and it is production, with its real data.
+
+It can also run by itself, for a minute every few hours: a problem that comes with a deploy is in your notifications the same day.
+
+ Recording writes every statement of the server to a file, so expect it to be a little slower for that time; it stops by itself, one database at a time. Values are looked at and then replaced: what Mario keeps are the shapes of the queries, with an example.
+
+In the queries
+
+ProblemWhat it sawWhat it says to do
+N+1 queriesOne list, then the same query once for each of its rowsLoad them together: Order::with('customer'), or one WHERE id IN (…)
+The same query again and againIdentical query and values in one requestKeep the answer for the request
+Writes one row at a timeFifteen or more equal writes in a rowOne INSERT with many rows, upsert(), or a transaction around them
+Reads the whole tableThousands of rows read to return a fewThe index to add
+Search that no index can helpLIKE '%word%' on a large tableA full-text index, or a search that starts with the word
+Pages far from the firstOFFSET 20000Page by key: cursorPaginate()
+Random orderORDER BY RAND()Pick random keys first
+Reads without a limitMore than a thousand rows for one requestA limit, or only the columns you need
+Transaction kept openLocks held while the application does something elseDo the slow work before or after it
+Too many queries for one request150 or moreWhere they come from, by shape
+
+The advice for N+1 is written for Laravel, because the shape of Eloquent’s queries says which relation is missing; the problem itself is found whatever the application is written in.
+
+Security, in the queries
+
+ProblemWhat it saw
+SQL injectionA condition that is always true (OR 1=1), a UNION on the system tables, SLEEP(), comments that cut the query: somebody’s input became SQL
+Attack attemptThe same, but inside a value: your application escaped it, and somebody is trying
+Password in clearA column that looks like a password written or compared with something that is not a hash
+Write without a WHEREUPDATE or DELETE on every row
+Application signed in as rootAn account that can do everything, used by an application
+
+The first two reach the admins at once, whatever hour it is. They are found in recordings and among the slow queries — where a SLEEP() ends up by itself.
+
+ It is a smoke detector, not a wall: it sees what passes while it looks. Prepared statements in your application are what stops an injection.
+
+The checkup
+
+Every night at 05:20, or with Check now, and for each database:
+
+AboutWhat it looks for
+StructureTables without a primary key; indexes that repeat another, or that nobody used in a week; keys of different types on the two sides of a relation; counters near the end of their type; tables on MyISAM; utf8 that cannot hold an emoji; space to take back
+DataPasswords and tokens in clear, or with MD5 and SHA-1
+AccessOpen to any address, or to a very wide network; without TLS; rights nobody uses; users not seen in 90 days; passwords older than a year, or that are easy to guess; accounts made outside Mario
+CopiesNone, or too old; only on this server; never tried
+
+Each problem has what was seen, what to do, and often the SQL. It goes away by itself when it is solved. Ignore it when it is on purpose. The same list is in the API, for a pipeline that wants to fail on it.
+
+---
+
+# Quickstart
+
+URL: https://mario.web.ap.it/docs/quickstart/
+
+Install Mario on a fresh Ubuntu 26.04 server: the DNS records, one command, what it asks, what it sets up and where, and the first database.
+
+Before you start
+
+ Ubuntu 26.04 on a server or VPS of its own, x86-64 or ARM, with sudo. 1 GB of memory is enough to begin; Mario adapts to what it finds.
+
+ A name for the database, such as db.example.com, and one for the panel, such as panel.example.com: an A or AAAA record to the server. One name for both is fine.
+
+ Ports 80 and 443 open to everybody (Let’s Encrypt, the panel), and 3306 open in the firewall of your provider: on the server, Mario opens it only to the addresses you list.
+
+ Use a server that does nothing else. If MariaDB already runs there, its databases stay and Mario can take them over, but its configuration becomes Mario’s.
+
+Install
+
+$curl -fsSL https://raw.githubusercontent.com/andreapollastri/mario/main/scripts/autoinstall.sh | sudo bash
+
+Click the terminal to skip to the end of a step. These are the installer’s own questions and lines, shortened; the full walkthrough is in the Quickstart.
+
+Step 1 — Point the DNS
+ubuntu@vps:~$ curl -4 -s ifconfig.me
+203.0.113.10
+# the address of this server; now the two names you chose:
+ubuntu@vps:~$ dig +short db.example.com panel.example.com
+203.0.113.10
+203.0.113.10
+✓ Both names point here: Let’s Encrypt can issue their certificates.
+
+Without questions
+
+For scripts and images, answer in advance:
+
+Terminal
+curl -fsSL https://raw.githubusercontent.com/andreapollastri/mario/main/scripts/autoinstall.sh | sudo bash -s -- \
+ --database db.example.com --panel panel.example.com --email you@example.com --yes
+
+OptionWhat it does
+--database DOMAINWhere applications connect.
+--panel DOMAINWhere the panel opens. Left out, it is on the same name as the database.
+--email EMAILThe first admin. The password is asked, or made and shown once.
+--internal-tlsCertificates signed by this server, for a private network that Let’s Encrypt cannot reach. The panel offers the file applications need to check them.
+--no-firewallLeaves port 3306 open to everybody. MariaDB still refuses who is not listed.
+--dir DIRWhere the checkout goes: /opt/mario.
+--ref REFA branch, a tag or a commit instead of the newest release.
+--yesAsks for no confirmation.
+
+Running it again on the same server is safe: it finishes what is missing.
+
+The first database
+
+ Open the panel, sign in, and choose New database. Give it a name; Mario proposes a user for it, with a password, and a copy every night.
+
+ The password is on the next page, shown once, together with the lines to paste into Laravel, PHP, Node.js, Python or the command line.
+
+ In the Access tab, list the addresses of the servers that connect. Until then only applications on the same server get in.
+
+The addresses come before the password: whoever is not in the list does not even get an answer.
+
+What is on the server now
+
+PieceWhere
+MariaDB 11.8, from Ubuntuport 3306 and /run/mysqld/mysqld.sock; data in /var/lib/mariadb
+The panel and its API/opt/mario/panel, behind Caddy on port 443; its own data in /var/lib/mario/panel.sqlite
+Copies/var/lib/mario/backups
+The command linesudo mario help
+Settings/etc/mario, /etc/mysql/mariadb.conf.d/80-mario.cnf and 90-mario-tuning.cnf
+What runs by itself/etc/cron.d/mario and mario-tune.timer
+
+How they fit together: How it works.
+
+If something does not work
+
+ No certificate. The DNS does not point here yet, or port 80 is closed. Fix it, then sudo mario domains set --database db.example.com --panel panel.example.com.
+
+ An application cannot connect. Monitor → Can’t connect? of the database makes the same checks MariaDB does and names the one that fails. A connection that times out is a firewall — Mario’s, if the address is not listed, or your provider’s.
+
+ Everything at a glance: sudo mario status.
+
+---
+
+# Security
+
+URL: https://mario.web.ap.it/docs/security/
+
+The security model of a Mario server: layers around MariaDB, what the panel may run as root, where secrets are kept, uploaded dumps, and a checklist for the owner.
+
+In front of a database
+
+ The firewall drops packets from addresses in no list. More
+
+ MariaDB accounts exist only from the addresses of their databases. More
+
+ TLS with a certificate applications can check, required from outside unless you say otherwise.
+
+ Passwords of 28 random characters, kept nowhere but in MariaDB, as hashes.
+
+ Scopes: a leaked read-only password reads one database, from one address.
+
+ The monitor tells you about injections, guesses and doors left open. More
+
+ Copies elsewhere, encrypted, that were tried. More
+
+The panel
+
+ Second factors and passkeys, single sign-on, lockout after failed attempts, a log of who did what. What cannot be undone asks for the password again.
+
+ People work in a database through a MariaDB account limited to it and to their role. The console is not a way out.
+
+ It has its own data in /var/lib/mario/panel.sqlite. Passwords of connections, keys of S3 and secrets of channels are encrypted there with APP_KEY, from /opt/mario/panel/.env.
+
+ If you can, put the panel behind a VPN or allow only your addresses to its port 443: MariaDB does not need it.
+
+What the panel may run as root
+
+The panel runs as www-data. /etc/sudoers.d/mario-panel lets it run these exact lines and nothing else — no wildcards, no arguments of its own:
+
+ mario update status, check, start, start --force, channel stable, channel beta, auto on, auto off, system-start, mariadb-start, system-auto on, system-auto off;
+
+ mario domains status, start;
+
+ mario tune status, configure, restart;
+
+ mario firewall sync, on, off.
+
+What needs a value, such as a new domain, reads it on standard input and accepts only what looks like one. There is no way from the panel to a shell.
+
+Dumps from outside
+
+A dump is a program in SQL. Uploaded and imported ones are read line by line, without the statements that name other databases or accounts, and loaded by an account that can touch one database only. The same goes for a restore test.
+
+Left to you
+
+ SSH: keys, not passwords; from your addresses only. Whoever is root there has everything.
+
+ Anywhere as an answer to “who can connect” only while you need it.
+
+ One user for each application, with the smallest scope that works.
+
+ The password of encrypted copies, and panel/.env, somewhere that is not this server.
+
+ A disk that is encrypted, if your provider’s staff should not be able to read it: Mario does not encrypt the files of MariaDB.
+
+Found something?
+
+Please use GitHub’s private report rather than an issue.
+
+---
+
+# Single sign-on
+
+URL: https://mario.web.ap.it/docs/single-sign-on/
+
+Sign in to Mario with Checkin, Microsoft Entra ID, Google, Okta, Keycloak, Authentik, Pocket ID, Zitadel or any OpenID Connect provider: who gets in, with which role, and the second factor.
+
+Add a provider
+
+Settings → Single sign-on (administrators) connects any OpenID Connect provider. Presets fill in the usual values for Checkin, Microsoft Entra ID, Google, Okta, Keycloak, Authentik, Pocket ID and Zitadel; any other provider works from its issuer address.
+
+ Add a provider, pick its preset, and register the callback address it shows at the provider: https://panel.example.com/auth/sso/{name}/callback.
+
+ Paste the client ID and the secret (none for a public client: PKCE is always used). Test the connection reads the provider's configuration and keys without signing anybody in.
+
+ Decide who gets in: only the people who already have an account, or everyone the provider vouches for — optionally only from some email domains.
+
+Sign-in uses the Authorization Code flow with PKCE, a state and a nonce; ID tokens are verified against the provider's published keys (RS256, ES256…), their issuer, audience and expiry. An account is found by its email only when the provider says the address is verified (or when you trust its addresses), and by the provider's subject from then on, so a changed email at the provider does not move the sign-in to somebody else.
+
+Roles
+
+Accounts are admins or users. Who may sign in is decided by the provider — with Checkin, by assigning the people to the application — and, here, by Create accounts at first sign-in and the allowed email domains. An account created at its first sign-in gets the default role of the provider (user, unless you change it), with no database yet: an admin assigns them.
+
+To take the role from the provider, name the claim that carries roles (roles, groups…) and the values that mean admin and user. With Update the role at every sign-in a change at the provider follows at the next sign-in; the last admin is never turned into a user.
+
+The second factor
+
+By default the provider answers for the second factor — Checkin asks for a passkey, the authenticator app or a code by email, and says so in the token. Turn on Still ask for our second factor to also ask for the one set up in Mario, after the provider. Sign out at the provider too ends the session there as well when people sign out of Mario.
+
+Single sign-on only
+
+Single sign-on only leaves passwords and passkeys to the administrators, at /login?local=1, as the way back in when the provider is not available: everyone else signs in with the account of the organisation. It turns itself off when the last provider is removed or disabled, so nobody is locked out.
+
+In the environment
+
+One provider can be described in .env instead of the interface — handy for installations set up as code; it shows as read-only.
+
+.env
+SSO_OIDC_NAME=Checkin
+SSO_OIDC_ISSUER=https://checkin.example.com
+SSO_OIDC_CLIENT_ID=
+SSO_OIDC_CLIENT_SECRET=
+SSO_OIDC_SCOPES="openid profile email"
+SSO_OIDC_CREATE_USERS=true
+SSO_OIDC_ALLOWED_DOMAINS=example.com
+SSO_OIDC_REQUIRES_SECOND_FACTOR=false
+SSO_OIDC_LOGOUT_AT_PROVIDER=true
+
+Providers must be reached over HTTPS; plain HTTP is accepted for a provider on the same machine, or everywhere with SSO_ALLOW_INSECURE_HTTP=true — for development only.
+
+---
+
+# Transfers
+
+URL: https://mario.web.ap.it/docs/transfers/
+
+Import databases from other MariaDB and MySQL servers — RDS, Cloud SQL, a managed database, an old VPS — and export to them, once or on a schedule, from one minute to a year.
+
+Connections
+
+Transfers → Connections, for admins. A MariaDB or MySQL server needs a host, a port, a user and a password; Mario tries it at once and lists its databases. It can use TLS, and check the certificate of the other side. To read, the user needs SELECT, SHOW VIEW, TRIGGER and LOCK TABLES; to write, all rights on the target database.
+
+The same page holds the S3 and SFTP destinations of the copies. Passwords and keys are stored encrypted, never shown again, and never written to a log.
+
+Import
+
+Pick the server and its database, then a new database here or one that exists. The other server is only read. If the one here holds something, it is copied first, and goes back in if the import fails.
+
+Databases of MySQL 8 come in too: MariaDB 11.8 knows their collations (utf8mb4_0900_ai_ci…). The owners of views, routines and triggers (DEFINER) belong to the other server and are left out.
+
+Export
+
+From a database here to one there: what the target holds is replaced, after you type its name. It can go without personal data, and with tables only — for managed servers that refuse triggers and routines.
+
+On repeat
+
+Repeat it turns a transfer into one that runs by itself, from every minute to every week, or any number of minutes, hours or days. Runs of the same one never overlap. Pause it, run it now, or delete it: the databases stay.
+
+ A transfer copies the whole database every time. It is right for a few gigabytes every night, not for keeping two servers identical to the second: that is replication, and Mario does not do it.
+
+---
+
+# Updates
+
+URL: https://mario.web.ap.it/docs/updates/
+
+How a Mario server updates itself: Mario by channel with a rollback, MariaDB within its long-term release after the copies finish, every Ubuntu package at night, and how to do each one by hand.
+
+Mario
+
+Every night at 02:30, or with Update on Settings → Updates, or:
+
+Terminal
+sudo mario update apply
+
+ChannelWhat it follows
+stableThe newest release
+betaThe head of main: sooner, and less tried
+
+An update never goes backwards. In order: the new build is fetched and checked; the panel’s own data is copied to /var/backups/mario (the newest five are kept); the panel goes in maintenance for a few seconds; the install steps run; MariaDB and the panel are asked whether they answer. If anything fails, the previous build and its data come back, and you are told. Applications do not notice: MariaDB is not restarted.
+
+MariaDB
+
+MariaDB comes from Ubuntu’s archive and stays on its long-term release: 11.8.6 becomes 11.8.8, never another series. It is updated with the server every night, or alone, from the same page or with:
+
+Terminal
+sudo mario update mariadb
+
+ Copies and restores under way finish; new ones wait.
+
+ The accounts and their rights are saved to /var/backups/mario.
+
+ The packages are replaced and MariaDB restarts: applications see a few seconds without it.
+
+ mariadb-upgrade runs, the settings are worked out again for the new version, and the accounts are compared with the panel.
+
+ If MariaDB does not start with those settings, they are taken away and it starts with the ones of the package. Monitor → Performance says so.
+
+Nothing is downloaded in the night when nothing is new: most nights there is no restart at all.
+
+Ubuntu
+
+Every night at 02:00 every package goes to its newest version: PHP, Caddy, the kernel. Off by default is the restart a new kernel needs; the page says when one is due.
+
+Settings
+
+/etc/mario/update.env
+UPDATE_CHANNEL=stable # or beta
+AUTO_UPDATE=1 # Mario at 02:30
+SYSTEM_UPDATE=1 # Ubuntu and MariaDB at 02:00
+SYSTEM_REBOOT=0 # 1: restart the server when an update asks for it
+
+The first three are on the page too. The log is /var/log/mario-update.log.
+
+ Prefer to choose the moment? Turn the two nightly updates off and press the buttons. You are still told when there is something new.
+
+---
+
+# People and roles
+
+URL: https://mario.web.ap.it/docs/users/
+
+Admins and users of the Mario panel: one role on each database — viewer with anonymized data, viewer, editor, manager — accounts by link, from the API and from single sign-on.
+
+Admins and users
+
+An admin runs the server: every database, connections, people, updates, settings. A user sees the databases assigned to them, and nothing else — not even that others exist.
+
+Roles on a database
+
+RoleCan
+Viewer, anonymized dataBrowse tables and export them with personal data replaced. The real values never reach their browser. No SQL.
+ViewerBrowse, export, run SELECTs
+EditorThe same, and add, change and delete rows, with the editor or with SQL
+ManagerEverything in that database: structure, database users, addresses, copies, restores, anonymization, monitor, limits
+
+The role is enforced by MariaDB: what a viewer types in the SQL console runs with an account that can only read that database.
+
+Creating and deleting databases, size limits, mirrors, transfers and connections are for admins.
+
+Add somebody
+
+Settings → Users → Add a user: name, email, admin or user, and a role on each database. Type a password, or send them a link to choose their own (needs email). Accounts can also come from single sign-on at the first sign-in, or from /api/users.
+
+The first admin is made by the installer. From the server, another one — or a new password for one who forgot it:
+
+Terminal
+sudo mario admin you@example.com
+
+When somebody leaves
+
+Delete the account: its sessions and API tokens stop at once. Database users are not tied to people, so if they knew a password of one, change it on its page. The audit log says what they looked after.
+
+Admins cannot delete themselves or change their own role, so a server always has one.
+
+---
+
+# What’s new
+
+URL: https://mario.web.ap.it/docs/whats-new/
+
+What is in Mario 1.0: a MariaDB server with a panel and an API, access by address, copies that are tried, mirrors, anonymization, a monitor that finds N+1 queries, and a server that tunes and updates itself.
+
+1.0
+
+ Databases
+Create, duplicate, limit, adopt, delete; a user, its addresses and its copies in the same form. Databases
+
+ Access by address
+A list for each database, enforced by MariaDB’s accounts and by the firewall; users with a scope on each database and limits of their own. Users and addresses
+
+ The data browser
+Rows, editor, CSV, structure, diagram and SQL. Data and SQL
+
+ Copies
+Rules with their own retention, S3 and SFTP, encryption, a restore test for each one, restores of everything or of some tables. Backups
+
+ Mirrors
+Read-only, on a schedule, with a history, frozen when the source loses its rows. Mirrors
+
+ Transfers
+From and to other MariaDB and MySQL servers, once or on repeat. Transfers
+
+ Anonymization
+Rules by column, invented values by country, relations that still hold. Anonymization
+
+ Monitor
+Slow queries, live queries and locks, a recorder that finds N+1 queries and injections, a checkup every night. Problems
+
+ Limits and notifications
+On users, databases, the server and tokens; bell, email, webhook, Slack, Discord, Telegram. Limits, Notifications
+
+ API and CLI
+A hundred endpoints with an OpenAPI spec; mario on the server. API, CLI
+
+ People
+Roles on each database, passkeys, two factors, single sign-on, audit log. People and roles
+
+ The server
+Tuning from memory, processors and disk, swap that grows and shrinks, nightly updates of Mario, MariaDB and Ubuntu with a way back. Performance, Updates
+
+The full changelog

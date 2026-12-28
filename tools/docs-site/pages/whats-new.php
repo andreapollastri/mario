@@ -1,0 +1,28 @@
+<?php
+
+return [
+    'path' => '/docs/whats-new/',
+    'title' => 'What’s new',
+    'description' => 'What is in Mario 1.0: a MariaDB server with a panel and an API, access by address, copies that are tried, mirrors, anonymization, a monitor that finds N+1 queries, and a server that tunes and updates itself.',
+    'lead' => 'The first release. The full list is in <code>CHANGELOG.md</code>.',
+    'og' => ['title' => 'Mario {1.0}', 'kicker' => 'Docs · Start'],
+    'body' => function () { ?>
+
+<h2 id="v1-0">1.0</h2>
+<div class="defs">
+  <dl><dt>Databases</dt><dd>Create, duplicate, limit, adopt, delete; a user, its addresses and its copies in the same form. <a href="/docs/databases/">Databases</a></dd></dl>
+  <dl><dt>Access by address</dt><dd>A list for each database, enforced by MariaDB’s accounts and by the firewall; users with a scope on each database and limits of their own. <a href="/docs/access/">Users and addresses</a></dd></dl>
+  <dl><dt>The data browser</dt><dd>Rows, editor, CSV, structure, diagram and SQL. <a href="/docs/data/">Data and SQL</a></dd></dl>
+  <dl><dt>Copies</dt><dd>Rules with their own retention, S3 and SFTP, encryption, a restore test for each one, restores of everything or of some tables. <a href="/docs/backups/">Backups</a></dd></dl>
+  <dl><dt>Mirrors</dt><dd>Read-only, on a schedule, with a history, frozen when the source loses its rows. <a href="/docs/mirrors/">Mirrors</a></dd></dl>
+  <dl><dt>Transfers</dt><dd>From and to other MariaDB and MySQL servers, once or on repeat. <a href="/docs/transfers/">Transfers</a></dd></dl>
+  <dl><dt>Anonymization</dt><dd>Rules by column, invented values by country, relations that still hold. <a href="/docs/anonymization/">Anonymization</a></dd></dl>
+  <dl><dt>Monitor</dt><dd>Slow queries, live queries and locks, a recorder that finds N+1 queries and injections, a checkup every night. <a href="/docs/problems/">Problems</a></dd></dl>
+  <dl><dt>Limits and notifications</dt><dd>On users, databases, the server and tokens; bell, email, webhook, Slack, Discord, Telegram. <a href="/docs/limits/">Limits</a>, <a href="/docs/notifications/">Notifications</a></dd></dl>
+  <dl><dt>API and CLI</dt><dd>A hundred endpoints with an OpenAPI spec; <code>mario</code> on the server. <a href="/docs/api/">API</a>, <a href="/docs/cli/">CLI</a></dd></dl>
+  <dl><dt>People</dt><dd>Roles on each database, passkeys, two factors, single sign-on, audit log. <a href="/docs/users/">People and roles</a></dd></dl>
+  <dl><dt>The server</dt><dd>Tuning from memory, processors and disk, swap that grows and shrinks, nightly updates of Mario, MariaDB and Ubuntu with a way back. <a href="/docs/performance/">Performance</a>, <a href="/docs/updates/">Updates</a></dd></dl>
+</div>
+<p><a class="more" href="<?= REPO ?>/blob/main/CHANGELOG.md">The full changelog <?= icon('arrow') ?></a></p>
+<?php },
+];
