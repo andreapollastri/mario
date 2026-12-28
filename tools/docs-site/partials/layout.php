@@ -149,7 +149,7 @@ $ld = [
     <div class="footer-grid">
       <div>
         <a class="brand" href="/"><?= logo() ?><span>Mario</span></a>
-        <p>Your own MariaDB server, looked after.<br>Open source, MIT. Made in Milan by <a href="https://web.ap.it">Andrea Pollastri</a>.</p>
+        <p>Your own MariaDB server, looked after.<br>Open source, MIT, made by <a href="https://web.ap.it/">Andrea Pollastri</a>.</p>
       </div>
       <div><h4>Start</h4><ul><li><a href="/docs/quickstart/">Quickstart</a></li><li><a href="/docs/how-it-works/">How it works</a></li><li><a href="/docs/connect/">Connect your apps</a></li><li><a href="/docs/whats-new/">What’s new</a></li></ul></div>
       <div><h4>Docs</h4><ul><li><a href="/docs/access/">Users and addresses</a></li><li><a href="/docs/backups/">Backups</a></li><li><a href="/docs/problems/">Problems</a></li><li><a href="/docs/api/">API</a></li><li><a href="/docs/updates/">Updates</a></li></ul></div>
