@@ -31,7 +31,7 @@ class MonitorController extends Controller
 {
     public function index(Request $request, Server $server, ServerMetrics $metrics, SlowQueries $slow): View
     {
-        $range = array_key_exists((string) $request->query('range'), DatabaseMetrics::RANGES) ? (string) $request->query('range') : '24h';
+        $range = DatabaseMetrics::range($request->query('range'));
 
         return view('monitor.index', [
             'range' => $range, 'status' => $server->status(), 'now' => $metrics->now(), 'metrics' => $metrics->series($range, now()),

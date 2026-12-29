@@ -46,7 +46,7 @@ curl -fsSL https://raw.githubusercontent.com/andreapollastri/mario/main/scripts/
 | **Databases** | Create them with their user, addresses and copies in one form; duplicate, limit in size, take over the ones that are already there |
 | **Access by address** | Each database lists the addresses it accepts, enforced by MariaDB's accounts *and* by the firewall. *Can't connect?* says which check fails |
 | **Users with scopes** | Read, read and add, read and write, full: one scope on each database. Limits on connections, seconds per query, queries an hour; TLS required |
-| **Backups** | Rules with their own retention, copies to **S3** and **SFTP**, encrypted if you want. **Each copy is restored into an empty database to prove it works.** Restore everything, some tables, or into a new database; download and upload `.sql.gz` |
+| **Backups** | Rules with their own retention, copies to **S3** and **SFTP**, encrypted if you want. **Each copy is restored into an empty database to prove it works.** Restore everything, some tables, or into a new database; download `.sql.gz`, upload it or a `.zip`, or import it over the database |
 | **Mirrors** | Read-only copies that refresh themselves, with a history, of databases here or on other servers. They freeze when the source loses its rows |
 | **Transfers** | Import from and export to other MariaDB and MySQL servers, once or on repeat |
 | **Anonymization** | What each column becomes in the copies that leave production: invented names, emails, documents, by country; the same value always becomes the same one, so relations still hold |

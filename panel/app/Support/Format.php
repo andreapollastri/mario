@@ -22,6 +22,15 @@ class Format
         return ($i === 0 ? (string) (int) $value : number_format($value, 2)).' '.$units[$i];
     }
 
+    /** +1.50 KB, −20.00 MB: how much a size changed; null when there is nothing to compare. */
+    public static function growth(?int $bytes): string
+    {
+        return match (true) {
+            $bytes === null, $bytes === 0 => 'no change',
+            default => ($bytes > 0 ? '+' : '−').self::bytes(abs($bytes)),
+        };
+    }
+
     /** 1 row, 2 rows, 4,200 tables. */
     public static function many(int $number, string $thing, ?string $things = null): string
     {

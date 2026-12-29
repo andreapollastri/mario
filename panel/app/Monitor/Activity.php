@@ -46,6 +46,19 @@ class Activity
         return $processes;
     }
 
+    /** @return array<string, int> database => connections to it, without the ones of the panel */
+    public function connections(): array
+    {
+        $connections = [];
+        foreach ($this->server->rows('SELECT DB, USER, COUNT(*) AS n FROM information_schema.PROCESSLIST WHERE DB IS NOT NULL GROUP BY DB, USER') as $row) {
+            if (! self::isMario((string) $row['USER'])) {
+                $connections[(string) $row['DB']] = ($connections[(string) $row['DB']] ?? 0) + (int) $row['n'];
+            }
+        }
+
+        return $connections;
+    }
+
     /**
      * Statements waiting for a row somebody else has locked.
      *

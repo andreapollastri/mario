@@ -22,6 +22,7 @@ use App\Http\Controllers\DbUserController;
 use App\Http\Controllers\ExportController;
 use App\Http\Controllers\MirrorController;
 use App\Http\Controllers\NotificationController;
+use App\Http\Controllers\OverviewController;
 use App\Http\Controllers\RowController;
 use App\Http\Controllers\SettingsController;
 use App\Http\Controllers\SqlController;
@@ -31,7 +32,6 @@ use App\Http\Controllers\TableController;
 use App\Http\Controllers\TaskController;
 use App\Http\Controllers\TransferController;
 use App\Http\Controllers\UpdateController;
-use App\Http\Controllers\UsageController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', function () {
@@ -154,7 +154,8 @@ Route::middleware(['auth'])->group(function () {
     Route::prefix('/databases/{database}')->group(function (): void {
         // Anyone with a role. Who may only see anonymized data gets anonymized data.
         Route::middleware('database:anonymized')->group(function (): void {
-            Route::get('/', [TableController::class, 'index'])->name('databases.show');
+            Route::get('/', [OverviewController::class, 'show'])->name('databases.show');
+            Route::get('/tables', [TableController::class, 'index'])->name('tables.index');
             Route::get('/diagram', [TableController::class, 'diagram'])->name('databases.diagram');
             Route::get('/tables/{table}', [TableController::class, 'show'])->name('tables.show');
             Route::get('/tables/{table}/structure', [TableController::class, 'structure'])->name('tables.structure');
@@ -164,7 +165,7 @@ Route::middleware(['auth'])->group(function () {
             Route::get('/export', [ExportController::class, 'database'])->middleware('throttle:12,1')->name('databases.export');
             Route::get('/connect', [DatabaseController::class, 'connect'])->name('databases.connect');
             Route::get('/connect/mario-ca.pem', [DatabaseController::class, 'authority'])->name('databases.authority');
-            Route::get('/usage', [UsageController::class, 'show'])->name('databases.usage');
+            Route::get('/usage', [OverviewController::class, 'usage'])->name('databases.usage');
         });
 
         Route::middleware('database:viewer')->group(function (): void {
@@ -206,6 +207,7 @@ Route::middleware(['auth'])->group(function () {
             Route::delete('/tables/{table}/foreign-keys/{key}', [StructureController::class, 'destroyForeignKey'])->name('foreign-keys.destroy');
             Route::put('/plan', [BackupController::class, 'plan'])->name('backups.plan');
             Route::post('/backups/upload', [BackupController::class, 'upload'])->name('backups.upload');
+            Route::post('/import', [BackupController::class, 'import'])->name('databases.import');
             Route::post('/restore/{backup}', [BackupController::class, 'restore'])->whereNumber('backup')->name('backups.restore');
         });
 

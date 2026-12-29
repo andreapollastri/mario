@@ -19,8 +19,9 @@ class TableController extends Controller
     {
         $browser = Browser::for($request->user(), $database);
 
-        return view('databases.show', $this->shared($browser) + [
+        return view('databases.tables', $this->shared($browser) + [
             'routines' => $browser->masked() ? [] : $browser->schema()->routines(),
+            'maxBytes' => (int) config('mario.backups.max_upload_bytes'),
         ]);
     }
 

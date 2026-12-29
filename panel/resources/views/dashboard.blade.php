@@ -1,6 +1,8 @@
 @extends('layouts.app')
 
+@use('App\Metrics\DatabaseMetrics')
 @use('App\Support\Format')
+@use('App\Support\SvgChart')
 
 @section('title', 'Dashboard — '.config('app.name'))
 
@@ -42,6 +44,56 @@
         <span class="figure"><span class="figure-label">Connections</span><span class="figure-value">{{ $status['connections'] }}</span><span class="figure-sub">of {{ number_format($status['max_connections']) }}</span></span>
     </div>
 </section>
+
+@if ($isAdmin || $databases->isNotEmpty())
+@php($time = DatabaseMetrics::clock($range))
+@php($over = $metrics['label'])
+@include('partials.ranges', ['to' => fn (string $key): string => route('dashboard', ['range' => $key])])
+
+<div class="grid-2">
+    @if ($serverMetrics !== null)
+    <section class="card">
+        <div class="card-head"><h2>Queries</h2><span class="muted text-sm">{{ Format::count($serverMetrics['totals']['queries']) }} in {{ $over }}, {{ Format::count($serverMetrics['totals']['slow']) }} slow</span></div>
+        {!! SvgChart::bars($serverMetrics['points'], ['queries' => 'queries'], $time, 'Queries over '.$over) !!}
+    </section>
+    <section class="card">
+        <div class="card-head"><h2>Processor and memory</h2><div class="chart-legend"><span><i class="chart-cpu"></i> processor</span><span><i class="chart-memory"></i> memory</span></div></div>
+        {!! SvgChart::lines($serverMetrics['points'], ['cpu' => 'processor', 'memory' => 'memory'], fn ($value) => round((float) $value).'%', $time, 'Processor and memory in use over '.$over, 100) !!}
+    </section>
+    @endif
+    <section class="card">
+        <div class="card-head"><h2>Activity</h2><div class="chart-legend"><span><i class="chart-reads"></i> {{ Format::count($metrics['totals']['reads']) }} rows read</span><span><i class="chart-writes"></i> {{ Format::count($metrics['totals']['writes']) }} changed</span></div></div>
+        {!! SvgChart::bars($metrics['points'], ['writes' => 'changed', 'reads' => 'read'], $time, 'Rows read and changed over '.$over) !!}
+    </section>
+    <section class="card">
+        <div class="card-head"><h2>Busiest databases</h2><div class="chart-legend"><span><i class="chart-reads"></i> rows read</span><span><i class="chart-writes"></i> changed</span></div></div>
+        @if ($busiest === [])
+            <div class="empty"><p>Nothing in this period.</p></div>
+        @else
+            @php($most = max(array_map(array_sum(...), $busiest)))
+            <div class="rank">
+                @foreach ($busiest as $name => $rows)
+                    <div class="rank-row" title="{{ number_format($rows['reads']) }} read, {{ number_format($rows['writes']) }} changed">
+                        <span class="rank-name"><a href="{{ route('databases.show', [$name, 'range' => $range]) }}">{{ $name }}</a></span>
+                        <span class="rank-bar rank-bar-split">@foreach (['reads', 'writes'] as $kind)@if ($rows[$kind] > 0)<span class="chart-{{ $kind }}" style="width: {{ $rows[$kind] / $most * 100 }}%"></span>@endif @endforeach</span>
+                        <span class="rank-value">{{ Format::count(array_sum($rows)) }}</span>
+                    </div>
+                @endforeach
+            </div>
+        @endif
+    </section>
+    <section class="card">
+        <div class="card-head"><h2>Data</h2><span class="muted text-sm">{{ Format::growth($metrics['growth']) }} in {{ $over }}</span></div>
+        {!! SvgChart::size($metrics['points'], 'bytes', $time, 'Size of the databases over '.$over) !!}
+    </section>
+    <section class="card">
+        @php($connected = $serverMetrics['points'] ?? $metrics['points'])
+        @php($peak = max([null, ...array_column($connected, 'connections')]))
+        <div class="card-head"><h2>Connections</h2>@if ($peak !== null)<span class="muted text-sm">at most {{ number_format($peak) }}</span>@endif</div>
+        {!! SvgChart::area($connected, 'connections', fn ($value) => number_format((float) $value), $time, 'Connections over '.$over) !!}
+    </section>
+</div>
+@endif
 
 <div class="grid-2">
     <section class="card">

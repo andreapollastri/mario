@@ -61,8 +61,8 @@
 </form></dialog>
 
 <dialog id="upload" aria-labelledby="upload-title"><form method="POST" action="{{ route('backups.upload', $database) }}" data-upload data-max="{{ $maxBytes }}">@csrf
-    <div class="dialog-body"><h2 class="dialog-title" id="upload-title">Upload a dump</h2><p>A <code>.sql</code> or <code>.sql.gz</code> file from mariadb-dump, mysqldump or another panel, up to {{ Format::bytes($maxBytes) }}. It becomes a copy like the others: nothing changes in {{ $database->name }} until you restore it.</p>
-        <div class="field" style="margin-top:1rem"><input type="file" name="file" accept=".sql,.gz,application/sql,application/gzip" required aria-label="File"></div>
+    <div class="dialog-body"><h2 class="dialog-title" id="upload-title">Upload a dump</h2><p>A <code>.sql</code>, <code>.sql.gz</code> or <code>.zip</code> file from mariadb-dump, mysqldump or another panel, up to {{ Format::bytes($maxBytes) }}. It becomes a copy like the others: nothing changes in {{ $database->name }} until you restore it.</p>
+        <div class="field" style="margin-top:1rem"><input type="file" name="file" accept=".sql,.gz,.zip,application/sql,application/gzip,application/zip" required aria-label="File"></div>
         <div data-upload-progress hidden><span class="progress"><span class="progress-fill" data-upload-fill></span></span><p class="meter-caption"><span data-upload-text></span></p></div>
         <p class="field-error" data-upload-error hidden></p>
     </div>

@@ -536,7 +536,7 @@ paths:
       tags: [Databases]
       summary: Size, reads and writes over time, and who is connected
       parameters: [{ name: range, in: query, schema: { type: string, enum: [24h, 3d, 7d, 30d], default: 24h } }]
-      responses: { '200': { description: 'size, totals, points and, for managers, connections' } }
+      responses: { '200': { description: 'size, totals, points with bytes, reads, writes and the most connections and, for managers, who is connected now' } }
 
   /api/databases/{database}/access:
     parameters: [{ $ref: '#/components/parameters/Database' }]
@@ -652,7 +652,7 @@ paths:
     put:
       tags: [Copies]
       summary: Upload a dump, as the body of the request
-      description: 'A `.sql` or `.sql.gz` file: `curl -T shop.sql.gz -H "Authorization: Bearer …" https://…/api/databases/shop/backups/upload`. It becomes a copy to restore; nothing in the database changes.'
+      description: 'A `.sql`, `.sql.gz` or `.zip` file (a .zip holds one `.sql`): `curl -T shop.sql.gz -H "Authorization: Bearer …" https://…/api/databases/shop/backups/upload`. It becomes a copy to restore; nothing in the database changes.'
       requestBody: { required: true, content: { application/octet-stream: { schema: { type: string, format: binary } } } }
       responses:
         '201': { description: Received, content: { application/json: { schema: { type: object, properties: { data: { $ref: '#/components/schemas/Backup' } } } } } }
@@ -723,7 +723,7 @@ paths:
     parameters: [{ $ref: '#/components/parameters/Backup' }]
     get:
       tags: [Copies]
-      summary: Download the .sql.gz file
+      summary: 'Download the file: a .sql.gz, or what was uploaded'
       responses: { '200': { $ref: '#/components/responses/File' } }
 
   /api/backups/{backup}/verify:

@@ -17,7 +17,6 @@
     @if ($isManager)
         <a href="{{ route('databases.live', $database) }}" @class(['subtab', 'is-active' => $section === 'live'])>Live</a>
     @endif
-    <a href="{{ route('databases.usage', $database) }}" @class(['subtab', 'is-active' => $section === 'usage'])>Usage</a>
     @if ($isManager)
         <a href="{{ route('databases.limits', $database) }}" @class(['subtab', 'is-active' => $section === 'limits'])>Limits and alerts</a>
         <a href="{{ route('databases.doctor', $database) }}" @class(['subtab', 'is-active' => $section === 'doctor'])>Can't connect?</a>

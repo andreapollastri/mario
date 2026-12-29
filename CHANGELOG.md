@@ -2,6 +2,13 @@
 
 All notable changes to Mario. Versions follow the release tags; servers on the stable channel install them at night.
 
+## Unreleased
+
+- Import a dump over a database from its page: a `.zip`, `.sql.gz` or `.sql` takes the place of what it holds, after you type its name. What was there is copied first, and goes back in by itself if the dump does not load.
+- *Upload a dump* and the API take `.zip` files too.
+- Each database opens on an *Overview*: size, activity and connections over time, largest tables, the queries it spends its time on, what needs a look. It replaces the *Usage* page; the list of tables is on the *Data* tab.
+- Charts on the dashboard: queries, processor and memory for admins; activity, data, connections and the busiest databases for everybody, about the databases they see.
+
 ## 1.0.0
 
 The first release.

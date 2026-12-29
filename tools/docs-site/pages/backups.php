@@ -44,7 +44,7 @@ return [
 <p>The managers of a database can do both on it. Applications keep their connections; you type the name to confirm.</p>
 
 <h2 id="upload">Download and upload</h2>
-<p><strong>Download</strong> gives you a normal <code>.sql.gz</code>: <code>zcat shop.sql.gz | mariadb shop</code> restores it anywhere, without Mario. <strong>Upload a dump</strong> takes a <code>.sql</code> or <code>.sql.gz</code> from <code>mariadb-dump</code>, <code>mysqldump</code> or another panel, up to 20 GB, in pieces, from the browser or the API. It becomes a copy like the others: nothing changes until you restore it.</p>
+<p><strong>Download</strong> gives you a normal <code>.sql.gz</code>: <code>zcat shop.sql.gz | mariadb shop</code> restores it anywhere, without Mario. <strong>Upload a dump</strong> takes a <code>.sql</code>, <code>.sql.gz</code> or <code>.zip</code> from <code>mariadb-dump</code>, <code>mysqldump</code> or another panel, up to 20 GB, in pieces, from the browser or the API. It becomes a copy like the others: nothing changes until you restore it. To replace a database with it in one step, <a href="/docs/databases/#import">import it</a>.</p>
 <?= callout('<p>A dump is a list of SQL statements, and an uploaded one could hold anything. It is loaded with an account that can touch one database only, and statements that point elsewhere — <code>USE</code>, <code>CREATE DATABASE</code>, <code>DEFINER</code>s of other users — are left out.</p>', 'note') ?>
 
 <h2 id="space">Space</h2>

@@ -12,6 +12,8 @@ use App\Models\Database;
 use App\Models\DbUser;
 use App\Models\RetiredAccount;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use PDO;
 use PDOException;
 use Tests\Concerns\UsesMariaDb;
@@ -264,5 +266,32 @@ class EngineTest extends TestCase
         $series = app(DatabaseMetrics::class)->series('mt_shop', '24h', now());
         $this->assertGreaterThan(0, collect($series['points'])->max('bytes'));
         $this->assertInstanceOf(PDO::class, $this->server->pdo());
+    }
+
+    public function test_the_metrics_of_many_databases_add_up(): void
+    {
+        $now = Carbon::parse('2026-03-10 12:02:00', 'UTC');
+        $row = fn (string $database, string $at, int $bytes, int $connections, int $reads, int $writes, string $resolution = DatabaseMetrics::FINE): bool => DB::table('database_metrics')->insert(['database' => $database, 'resolution' => $resolution, 'at' => $at, 'bytes' => $bytes, 'tables' => 1, 'connections' => $connections, 'reads' => $reads, 'writes' => $writes]);
+        $row('mt_a', '2026-03-10 11:45:00', 100, 2, 10, 1);
+        $row('mt_b', '2026-03-10 11:45:00', 1000, 3, 0, 50);
+        $row('mt_a', '2026-03-10 11:50:00', 150, 1, 5, 0);
+        $row('mt_b', '2026-03-10 11:50:00', 1000, 1, 0, 0);
+        $row('mt_c', '2026-03-10 11:50:00', 9000, 9, 900, 900);
+        $row('mt_a', '2026-03-10 12:00:00', 90, 4, 1, 1);
+        $row('mt_b', '2026-03-10 12:00:00', 1000, 0, 0, 0);
+        $metrics = app(DatabaseMetrics::class);
+
+        // Three moments in two steps of a quarter: rows are summed, connections are the peak, the size is the last.
+        $both = $metrics->series(['mt_a', 'mt_b'], '24h', $now);
+        [$first, $second] = array_slice($both['points'], -2);
+        $this->assertSame([15, 51, 5, 1150], [$first['reads'], $first['writes'], $first['connections'], $first['bytes']]);
+        $this->assertSame([1, 1, 4, 1090], [$second['reads'], $second['writes'], $second['connections'], $second['bytes']]);
+        $this->assertSame(['reads' => 16, 'writes' => 52], $both['totals']);
+        $this->assertSame(-60, $metrics->series('mt_a', '24h', $now)['growth']);
+        $this->assertNull($metrics->series([], '24h', $now)['growth']);
+
+        $this->assertSame(['mt_b' => ['reads' => 0, 'writes' => 50], 'mt_a' => ['reads' => 16, 'writes' => 2]], $metrics->busiest(['mt_a', 'mt_b', 'mt_quiet'], '24h', $now, 5));
+        $this->assertSame(['mt_b'], array_keys($metrics->busiest(['mt_a', 'mt_b'], '24h', $now, 1)));
+        $this->assertSame([], $metrics->busiest([], '24h', $now, 5));
     }
 }

@@ -7,7 +7,7 @@
 @section('crumbs')<a href="{{ route('databases.index') }}">Databases</a><span class="sep">/</span><span>New</span>@endsection
 
 @section('content')
-<div class="page-head"><div><h1 class="page-title">New database</h1><p class="page-sub">To bring one that exists: <a href="{{ route('transfers.create') }}">import it from another server</a>, or create it here and upload its dump from the Backups tab.</p></div></div>
+<div class="page-head"><div><h1 class="page-title">New database</h1><p class="page-sub">To bring one that exists: <a href="{{ route('transfers.create') }}">import it from another server</a>, or create it here and import its dump, a .zip included.</p></div></div>
 
 <form method="POST" action="{{ route('databases.store') }}">
     @csrf

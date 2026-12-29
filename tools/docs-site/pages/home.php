@@ -193,7 +193,7 @@ return [
         <ul class="ticks">
           <li>To <strong>S3</strong> — Amazon, R2, Spaces, B2, Hetzner, MinIO… — or <strong>SFTP</strong>, encrypted before they leave</li>
           <li>Restore everything, some tables, or into a new database; what was there is copied first</li>
-          <li>Download and upload normal <code>.sql.gz</code> files, up to 20 GB</li>
+          <li>Download normal <code>.sql.gz</code> files, upload them or a <code>.zip</code>, up to 20 GB</li>
           <li><strong>Mirrors</strong>: read-only copies that refresh themselves, keep a history, and freeze when the source loses its rows</li>
         </ul>
         <a class="more" href="/docs/backups/">Backups <?= icon('arrow') ?></a>
@@ -297,7 +297,7 @@ return [
     </div>
     <?php
     $tour = [
-        ['dashboard', 'Dashboard', 'Databases, space, queries and connections, what is wrong and the latest copies, at a glance.'],
+        ['dashboard', 'Dashboard', 'Databases, space, queries, activity and connections over time, what is wrong and the latest copies, at a glance.'],
         ['databases', 'Databases', 'Size, tables, who can reach each one, and its last copy.'],
         ['problems', 'Problems', 'What was seen, what to do, and often the SQL. They go away by themselves when they are solved.'],
         ['slow-queries', 'Slow queries', 'Grouped by shape and sorted by the time they took in all.'],

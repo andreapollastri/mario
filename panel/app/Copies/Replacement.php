@@ -21,7 +21,8 @@ use Throwable;
  */
 class Replacement
 {
-    private const int SAFETY_DAYS = 7;
+    /** How long what was there is kept, and the file that took its place. */
+    public const int SAFETY_DAYS = 7;
 
     public function __construct(
         private Server $server,
