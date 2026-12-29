@@ -2,12 +2,15 @@
 
 namespace App\Metrics;
 
+use Closure;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Size of each database and rows read and changed in it over time: a row every 5 minutes kept 3 days, a row
- * every hour kept 30 days. The charts of a database read them for the last 24 hours, 3, 7 or 30 days.
+ * Size of each database, its connections and the rows read and changed in it over time: a row every 5 minutes
+ * kept 3 days, a row every hour kept 30 days. The charts of a database, and of all the ones a person sees
+ * together, read them for the last 24 hours, 3, 7 or 30 days.
  */
 class DatabaseMetrics
 {
@@ -85,9 +88,13 @@ class DatabaseMetrics
         foreach ($rows as $row) {
             $hour = Carbon::parse($row->at, 'UTC')->startOfHour()->toDateTimeString();
             $key = $row->database.'|'.$hour;
-            $hours[$key] ??= ['database' => $row->database, 'at' => $hour, 'bytes' => null, 'tables' => null] + array_fill_keys(self::COUNTERS, 0);
+            $hours[$key] ??= ['database' => $row->database, 'at' => $hour, 'bytes' => null, 'tables' => null, 'connections' => null] + array_fill_keys(self::COUNTERS, 0);
             foreach (self::COUNTERS as $counter) {
                 $hours[$key][$counter] += (int) $row->{$counter};
+            }
+            // Of the connections, the peak.
+            if ($row->connections !== null) {
+                $hours[$key]['connections'] = max((int) $hours[$key]['connections'], (int) $row->connections);
             }
             // The size of an hour is the last one seen in it.
             if ($row->bytes !== null) {
@@ -109,30 +116,28 @@ class DatabaseMetrics
 
     /**
      * The points of a chart: one per step over the range, oldest first. Rows are summed over the
-     * step; the size is the last one known by then.
+     * step; the size is the last one known by then, the connections are the most there were.
      *
-     * @return array{label: string, step: int, points: list<array<string, mixed>>, totals: array<string, int>, has_activity: bool}
+     * @param  string|list<string>  $databases  one, or many added up
+     * @return array{label: string, step: int, points: list<array<string, mixed>>, totals: array<string, int>, growth: ?int, has_activity: bool}
      */
-    public function series(string $database, string $range, Carbon $now): array
+    public function series(string|array $databases, string $range, Carbon $now): array
     {
         [$label, $seconds, $resolution, $step] = self::RANGES[$range] ?? self::RANGES['24h'];
         $end = (int) (floor($now->copy()->utc()->timestamp / $step) * $step) + $step;
         $start = $end - $seconds;
 
-        $rows = DB::table('database_metrics')
-            ->where('database', $database)
-            ->where('resolution', $resolution)
-            ->where('at', '>=', Carbon::createFromTimestampUTC($start))
-            ->orderBy('at')
-            ->get();
+        // All the databases are measured in the same moment: their rows add up by it.
+        $moments = fn (): Builder => DB::table('database_metrics')->whereIn('database', (array) $databases)->groupBy('at', 'resolution')
+            ->selectRaw('at, SUM(bytes) AS bytes, SUM(tables) AS tables, SUM(connections) AS connections, SUM(reads) AS reads, SUM(writes) AS writes');
+        $rows = $moments()->where('resolution', $resolution)->where('at', '>=', Carbon::createFromTimestampUTC($start))->orderBy('at')->get();
 
         // The last size before the range, so a quiet start is not drawn as empty.
-        $before = DB::table('database_metrics')->where('database', $database)->whereNotNull('bytes')
-            ->where('at', '<', Carbon::createFromTimestampUTC($start))->orderByDesc('at')->first();
+        $before = $moments()->whereNotNull('bytes')->where('at', '<', Carbon::createFromTimestampUTC($start))->orderByDesc('at')->first();
 
         $points = [];
         for ($t = $start; $t < $end; $t += $step) {
-            $points[$t] = ['t' => $t, 'bytes' => null, 'tables' => null] + array_fill_keys(self::COUNTERS, 0);
+            $points[$t] = ['t' => $t, 'bytes' => null, 'tables' => null, 'connections' => null] + array_fill_keys(self::COUNTERS, 0);
         }
         foreach ($rows as $row) {
             $t = (int) (floor(Carbon::parse($row->at, 'UTC')->timestamp / $step) * $step);
@@ -141,6 +146,9 @@ class DatabaseMetrics
             }
             foreach (self::COUNTERS as $counter) {
                 $points[$t][$counter] += (int) $row->{$counter};
+            }
+            if ($row->connections !== null) {
+                $points[$t]['connections'] = max((int) $points[$t]['connections'], (int) $row->connections);
             }
             if ($row->bytes !== null) {
                 $points[$t]['bytes'] = (int) $row->bytes;
@@ -165,14 +173,47 @@ class DatabaseMetrics
                 $totals[$counter] += $point[$counter];
             }
         }
+        $sizes = array_values(array_filter(array_column($points, 'bytes'), fn (?int $bytes): bool => $bytes !== null));
 
         return [
             'label' => $label,
             'step' => $step,
             'points' => array_values($points),
             'totals' => $totals,
-            'has_activity' => DB::table('database_metrics')->where('database', $database)->where(fn ($q) => $q->where('reads', '>', 0)->orWhere('writes', '>', 0))->exists(),
+            'growth' => count($sizes) < 2 ? null : end($sizes) - $sizes[0],
+            'has_activity' => DB::table('database_metrics')->whereIn('database', (array) $databases)->where(fn ($q) => $q->where('reads', '>', 0)->orWhere('writes', '>', 0))->exists(),
         ];
+    }
+
+    /**
+     * Where the work is: the databases with the most rows read and changed over the range.
+     *
+     * @param  list<string>  $databases
+     * @return array<string, array{reads: int, writes: int}>
+     */
+    public function busiest(array $databases, string $range, Carbon $now, int $limit): array
+    {
+        [, $seconds, $resolution] = self::RANGES[$range] ?? self::RANGES['24h'];
+
+        return DB::table('database_metrics')->whereIn('database', $databases)->where('resolution', $resolution)
+            ->where('at', '>=', $now->copy()->utc()->subSeconds($seconds))
+            ->groupBy('database')->selectRaw('database, SUM(reads) AS reads, SUM(writes) AS writes')
+            ->havingRaw('SUM(reads) + SUM(writes) > 0')->orderByRaw('SUM(reads) + SUM(writes) DESC')->limit($limit)->get()
+            ->mapWithKeys(fn (object $row): array => [$row->database => ['reads' => (int) $row->reads, 'writes' => (int) $row->writes]])->all();
+    }
+
+    /** How the moments of a range are written under a chart. @return Closure(int): string */
+    public static function clock(string $range): Closure
+    {
+        $format = ['24h' => 'H:i', '3d' => 'D H:i'][$range] ?? 'M j';
+
+        return fn (int $at): string => Carbon::createFromTimestamp($at, config('app.timezone'))->format($format);
+    }
+
+    /** The range somebody asked for, or the first one. */
+    public static function range(mixed $asked): string
+    {
+        return is_string($asked) && isset(self::RANGES[$asked]) ? $asked : array_key_first(self::RANGES);
     }
 
     private function row(string $database, string $resolution, Carbon $at): void

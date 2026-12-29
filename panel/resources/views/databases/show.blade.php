@@ -1,92 +1,104 @@
-@extends('layouts.database', ['tab' => 'data'])
+@extends('layouts.database', ['tab' => 'overview'])
 
+@use('App\Access\DatabaseRole')
+@use('App\Metrics\DatabaseMetrics')
 @use('App\Support\Format')
+@use('App\Support\SvgChart')
+@use('Illuminate\Support\Carbon')
+
+@php
+    $time = DatabaseMetrics::clock($range);
+    $points = $metrics['points'];
+    $peak = max([null, ...array_column($points, 'connections')]);
+    $percent = $database->limitPercent();
+    $last = $lastBackup === null ? null : Carbon::parse($lastBackup);
+@endphp
 
 @section('actions')
-    <a href="{{ route('databases.diagram', $database) }}" class="btn">Diagram</a>
-    <details class="menu">
-        <summary class="btn">Export</summary>
-        <div class="menu-panel">
-            @unless ($browser->masked())<a href="{{ route('databases.export', $database) }}" class="menu-item">SQL, compressed</a>@endunless
-            <a href="{{ route('databases.export', [$database, 'anonymize' => 1]) }}" class="menu-item">SQL, without personal data</a>
-        </div>
-    </details>
-    @if ($browser->owns())<button type="button" class="btn btn-primary" data-toggle="#new-table" aria-expanded="false">New table</button>@endif
+    @if ($browser->owns())<button type="button" class="btn" data-dialog-open="#import">Import</button>@endif
+    @include('databases.partials.export-menu')
 @endsection
 
 @section('database')
-@if ($browser->owns())
-<form method="POST" action="{{ route('tables.store', $database) }}" class="card" id="new-table" @unless ($errors->any()) hidden @endunless>
-    @csrf
-    <h2>New table</h2>
-    <div class="form-grid">
-        <div class="field"><label for="table-name">Name</label><input type="text" id="table-name" name="name" value="{{ old('name') }}" class="input-mono" maxlength="64" required autocomplete="off" spellcheck="false">@error('name') <p class="field-error">{{ $message }}</p> @enderror</div>
-        <div class="field"><label for="table-comment">Comment</label><input type="text" id="table-comment" name="comment" value="{{ old('comment') }}" maxlength="1024"></div>
-    </div>
-    <div class="stack" style="margin-bottom:1rem; gap:1.25rem">
-        <label class="checkbox-inline"><input type="checkbox" name="id" value="1" @checked(old('_token') === null || old('id'))> <span><code>id</code>, counting up</span></label>
-        <label class="checkbox-inline"><input type="checkbox" name="timestamps" value="1" @checked(old('timestamps'))> <span><code>created_at</code> and <code>updated_at</code></span></label>
-    </div>
-    <div class="table-wrap">
-    <table class="rules" data-column-rows>
-        <thead><tr><th>Column</th><th>Type</th><th>NULL</th></tr></thead>
-        <tbody>
-        @foreach ((array) old('columns', [[], [], []]) as $i => $column)
-            <tr>
-                <td><input type="text" name="columns[{{ $i }}][name]" value="{{ $column['name'] ?? '' }}" class="input-mono input-sm" maxlength="64" aria-label="Column name" autocomplete="off" spellcheck="false"></td>
-                <td><input type="text" name="columns[{{ $i }}][type]" value="{{ $column['type'] ?? 'varchar(255)' }}" class="input-mono input-sm" list="types" aria-label="Type" autocomplete="off" spellcheck="false"></td>
-                <td><input type="checkbox" name="columns[{{ $i }}][nullable]" value="1" @checked($column['nullable'] ?? false) aria-label="Can be NULL"></td>
-            </tr>
-        @endforeach
-        </tbody>
-    </table>
-    </div>
-    @include('tables.partials.types')
-    @error('type') <p class="field-error">{{ $message }}</p> @enderror
-    @error('columns') <p class="field-error">{{ $message }}</p> @enderror
-    <div class="form-actions"><button type="submit" class="btn btn-primary">Create the table</button><button type="button" class="btn" data-add-column>Another column</button></div>
-</form>
-@endif
+@include('partials.running')
 
-<section class="card card-flush">
-    @if ($tables === [])
-        <div class="empty">
-            <h3>No tables yet</h3>
-            <p>{{ $browser->owns() ? 'Let your application create them, make one here, or restore a dump from the Backups tab.' : 'They show here as soon as somebody creates them.' }}</p>
-            @if ($browser->owns())<a href="{{ route('databases.connect', $database) }}" class="btn">How to connect</a> <a href="{{ route('databases.backups', $database) }}#upload" class="btn">Upload a dump</a>@endif
-        </div>
-    @else
-        <div class="card-head">
-            <h2>Tables <span class="count">{{ count($tables) }}</span></h2>
-            @if (count($tables) > 6)<input type="search" class="input-sm" placeholder="Filter…" aria-label="Filter tables" data-filter-table="#tables">@endif
-        </div>
-        <div class="table-wrap">
-        <table id="tables">
-            <thead><tr><th>Name</th><th class="col-num">Rows</th><th class="col-num">Size</th><th class="hide-sm">Engine</th><th class="hide-sm">Changed</th><th class="col-actions"><span class="sr-only">Actions</span></th></tr></thead>
-            <tbody>
-            @foreach ($tables as $name => $table)
-                <tr data-filter-value="{{ $name }}">
-                    <td><a href="{{ route('tables.show', [$database, $name]) }}" class="cell-main mono">{{ $name }}</a>@if ($table['kind'] !== 'table') <span class="badge badge-muted">{{ $table['kind'] }}</span>@endif @if ($table['comment'] && $table['kind'] === 'table')<span class="cell-sub">{{ $table['comment'] }}</span>@endif</td>
-                    <td class="col-num muted" @if ($table['rows'] !== null) title="About {{ number_format($table['rows']) }}" @endif>{{ $table['rows'] === null ? '—' : Format::count($table['rows']) }}</td>
-                    <td class="col-num muted">{{ $table['kind'] === 'table' ? Format::bytes($table['size']) : '—' }}</td>
-                    <td class="muted text-sm hide-sm">{{ $table['engine'] ?? '—' }}</td>
-                    <td class="muted text-sm hide-sm">{{ $table['updated'] ? \Illuminate\Support\Carbon::parse($table['updated'])->diffForHumans() : '—' }}</td>
-                    <td class="col-actions"><span class="actions"><a href="{{ route('tables.structure', [$database, $name]) }}" class="btn btn-sm btn-ghost">Structure</a></span></td>
-                </tr>
-            @endforeach
-            </tbody>
-        </table>
-        </div>
+<section class="overview">
+    <div class="overview-main">
+        <p class="hero-label">Size</p>
+        <p class="hero-figure">{{ Format::bytes((int) $database->size) }}@if ($database->size_limit) <small>of {{ Format::bytes($database->size_limit) }}</small>@endif</p>
+        @if ($percent !== null)
+            <span @class(['meter', 'is-warn' => $percent >= 80 && $percent < 100, 'is-danger' => $percent >= 100])><span class="meter-fill" style="width: {{ min(100, max(1, $percent)) }}%"></span></span>
+        @endif
+        <p class="meter-caption">
+            <span>{{ $percent !== null ? Format::percent($percent).' of its limit' : 'No size limit' }}</span>
+            @if ($role->atLeast(DatabaseRole::Manager) && ! $database->isMirror())
+                <span><a href="{{ route('databases.backups', $database) }}">Last backup</a>: @if ($last === null)<span class="badge badge-warn">never</span>@elseif ($last->lt(now()->subDays(2)))<span class="badge badge-warn">{{ $last->diffForHumans() }}</span>@else<strong>{{ $last->diffForHumans() }}</strong>@endif</span>
+            @endif
+        </p>
+    </div>
+    <div class="overview-side">
+        <a href="{{ route('tables.index', $database) }}" class="figure"><span class="figure-label">Tables</span><span class="figure-value">{{ number_format((int) $database->tables_count) }}</span><span class="figure-sub">see their rows</span></a>
+        <span class="figure"><span class="figure-label">Rows</span><span class="figure-value">{{ Format::count((int) $database->rows_count) }}</span><span class="figure-sub">about</span></span>
+        @php($live = $role->atLeast(DatabaseRole::Manager) ? route('databases.live', $database) : null)
+        <{{ $live ? 'a href='.$live : 'span' }} class="figure"><span class="figure-label">Connections</span><span class="figure-value">{{ number_format($connections) }}</span><span class="figure-sub">right now</span></{{ $live ? 'a' : 'span' }}>
+        @if ($openProblems !== null)
+            <a href="{{ route('monitor.database', $database) }}" class="figure"><span class="figure-label">To look at</span><span class="figure-value">{{ number_format($openProblems) }}</span><span class="figure-sub">{{ Str::plural('problem', $openProblems) }} found</span></a>
+        @else
+            <a href="{{ route('databases.connect', $database) }}" class="figure"><span class="figure-label">Open to</span><span class="figure-value figure-text">{{ $database->accessLabel() }}</span><span class="figure-sub">how to connect</span></a>
+        @endif
+    </div>
+</section>
+
+@include('partials.ranges', ['to' => fn (string $key): string => route('databases.show', [$database, 'range' => $key])])
+
+<div class="grid-2">
+    <section class="card">
+        <div class="card-head"><h2>Activity</h2><div class="chart-legend"><span><i class="chart-reads"></i> {{ Format::count($metrics['totals']['reads']) }} rows read</span><span><i class="chart-writes"></i> {{ Format::count($metrics['totals']['writes']) }} changed</span></div></div>
+        {!! SvgChart::bars($points, ['writes' => 'changed', 'reads' => 'read'], $time, 'Rows read and changed in '.$database->name.' over '.$metrics['label']) !!}
+    </section>
+    <section class="card">
+        <div class="card-head"><h2>Size</h2><span class="muted text-sm">{{ Format::growth($metrics['growth']) }} in {{ $metrics['label'] }}</span></div>
+        {!! SvgChart::size($points, 'bytes', $time, 'Size of '.$database->name.' over '.$metrics['label']) !!}
+    </section>
+    <section class="card">
+        <div class="card-head"><h2>Connections</h2>@if ($peak !== null)<span class="muted text-sm">at most {{ number_format($peak) }}</span>@endif</div>
+        {!! SvgChart::area($points, 'connections', fn ($value) => number_format((float) $value), $time, 'Connections to '.$database->name.' over '.$metrics['label']) !!}
+    </section>
+    <section class="card">
+        <div class="card-head"><h2>Largest tables</h2><a href="{{ route('tables.index', $database) }}" class="btn btn-sm btn-ghost">All</a></div>
+        @if ($largest === [])
+            <div class="empty"><p>No tables yet.</p>@if ($browser->owns())<button type="button" class="btn" data-dialog-open="#import">Import a dump</button>@endif</div>
+        @else
+            @php($most = max(1, max(array_column($largest, 'size'))))
+            <div class="rank">@foreach ($largest as $name => $table)<div class="rank-row"><span class="rank-name mono"><a href="{{ route('tables.show', [$database, $name]) }}">{{ $name }}</a></span><span class="rank-bar"><span style="width: {{ max(1, $table['size'] / $most * 100) }}%"></span></span><span class="rank-value">{{ Format::bytes($table['size']) }}</span></div>@endforeach</div>
+        @endif
+    </section>
+    @if ($slow !== null)
+    <section class="card">
+        <div class="card-head"><h2>Where the time goes</h2><a href="{{ route('databases.slow', $database) }}" class="btn btn-sm btn-ghost">Slow queries</a></div>
+        @forelse ($slow as $query)
+            <a class="problem-line" href="{{ route('databases.slow.show', [$database, $query['digest']]) }}"><span class="mono text-sm">{{ Str::limit($query['shape'], 90) }}</span><small>{{ Format::ms($query['total_ms']) }}, {{ Format::many($query['calls'], 'time') }} in 7 days</small></a>
+        @empty
+            <div class="empty"><p>No slow queries in seven days.</p></div>
+        @endforelse
+    </section>
+    <section class="card">
+        <div class="card-head"><h2>To look at</h2><a href="{{ route('monitor.database', $database) }}" class="btn btn-sm btn-ghost">All</a></div>
+        @forelse ($problems as $problem)
+            <a class="problem-line is-{{ $problem->level }}" href="{{ route('monitor.database', $database) }}"><span>{{ $problem->title }}</span><small>{{ $problem->last_at->diffForHumans() }}</small></a>
+        @empty
+            <div class="empty"><p>Nothing to report.</p></div>
+        @endforelse
+    </section>
     @endif
-</section>
+</div>
 
-@if ($routines !== [])
+@if ($tasks->isNotEmpty())
 <section class="card card-flush">
-    <div class="card-head"><h2>Routines and events <span class="count">{{ count($routines) }}</span></h2></div>
-    <div class="table-wrap"><table>
-        <thead><tr><th>Name</th><th>Kind</th><th>Returns</th></tr></thead>
-        <tbody>@foreach ($routines as $routine)<tr><td class="mono">{{ $routine['name'] }}</td><td class="muted text-sm">{{ $routine['kind'] }}</td><td class="muted text-sm mono">{{ $routine['returns'] ?: '—' }}</td></tr>@endforeach</tbody>
-    </table></div>
+    <div class="card-head"><h2>Recent activity</h2><a href="{{ route('tasks.index') }}" class="btn btn-sm btn-ghost">All</a></div>
+    @include('tasks.table')
 </section>
 @endif
+
+@if ($browser->owns()) @include('databases.partials.import') @endif
 @endsection

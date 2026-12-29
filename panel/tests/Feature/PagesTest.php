@@ -48,12 +48,12 @@ class PagesTest extends TestCase
         $key = RowKey::encode(['id' => 1]);
 
         return [
-            '/databases/mt_shop', '/databases/mt_shop/diagram', '/databases/mt_shop/diagram?columns=keys',
+            '/databases/mt_shop', '/databases/mt_shop?range=30d', '/databases/mt_shop?range[]=x', '/databases/mt_shop/tables', '/databases/mt_shop/diagram', '/databases/mt_shop/diagram?columns=keys',
             '/databases/mt_shop/tables/customers', '/databases/mt_shop/tables/customers?q=a&sort=id&dir=desc&per=25',
             '/databases/mt_shop/tables/customers?filter[0][c]=id&filter[0][o]=gte&filter[0][v]=1',
             '/databases/mt_shop/tables/customers/structure', '/databases/mt_shop/tables/best_customers', '/databases/mt_shop/tables/best_customers/structure',
             "/databases/mt_shop/tables/customers/row?key={$key}",
-            '/databases/mt_shop/connect', '/databases/mt_shop/usage', '/databases/mt_shop/usage?range=30d',
+            '/databases/mt_shop/connect',
         ];
     }
 
@@ -80,12 +80,12 @@ class PagesTest extends TestCase
         Sync::query()->create(['database_id' => $this->shop->id, 'connection_id' => $server->id, 'direction' => 'import', 'remote_database' => 'mt_x', 'interval_minutes' => 60, 'enabled' => true, 'next_run_at' => now()]);
 
         foreach ([
-            '/dashboard', '/databases', '/databases/new', '/mirrors/new', "/mirrors/new?connection={$server->id}", ...$this->databasePages(),
+            '/dashboard', '/dashboard?range=30d', '/databases', '/databases/new', '/mirrors/new', "/mirrors/new?connection={$server->id}", ...$this->databasePages(),
             '/databases/mt_shop/tables/customers/new', "/databases/mt_shop/tables/customers/new?from={$key}", "/databases/mt_shop/tables/customers/edit?key={$key}",
             '/databases/mt_shop/tables/customers/structure?column=email',
             '/databases/mt_shop/sql', '/databases/mt_shop/access', '/databases/mt_shop/backups', '/databases/mt_shop/mirror', '/databases/mt_shop/anonymization',
             '/databases/mt_shop/anonymization?table=orders', '/databases/mt_shop/settings',
-            '/databases/mt_mirror', '/databases/mt_mirror/tables/customers', '/databases/mt_mirror/mirror', '/databases/mt_mirror/settings', '/databases/mt_mirror/connect', '/databases/mt_mirror/anonymization',
+            '/databases/mt_mirror', '/databases/mt_mirror/tables', '/databases/mt_mirror/tables/customers', '/databases/mt_mirror/mirror', '/databases/mt_mirror/settings', '/databases/mt_mirror/connect', '/databases/mt_mirror/anonymization',
             '/backups', '/backups?database=mt_shop', "/backups/{$backup}", '/db-users', "/db-users/{$app->name}", '/tasks', '/tasks?kind=backup', '/tasks/1',
             '/transfers', '/transfers/new', "/transfers/new?connection={$server->id}", "/transfers/new?connection={$server->id}&direction=export",
             '/connections', '/connections/new', '/connections/new?provider=aws', '/connections/new?provider=sftp', "/connections/{$server->id}", "/connections/{$space->id}",
@@ -106,7 +106,7 @@ class PagesTest extends TestCase
         $manager = ['/databases/mt_shop/access', '/databases/mt_shop/backups', '/databases/mt_shop/mirror', '/databases/mt_shop/anonymization', '/databases/mt_shop/settings', '/db-users', ...$this->monitorTools()];
         $admin = ['/databases/new', '/mirrors/new', '/backups', '/transfers', '/connections', '/settings/users', '/updates', '/settings/domains', '/monitor', '/monitor/problems', '/monitor/live', '/monitor/log', '/monitor/settings'];
         $viewer = ['/databases/mt_shop/sql', ...$this->monitorPages()];
-        $always = ['/dashboard', '/databases', '/tasks', '/notifications', '/settings', '/settings?section=tokens'];
+        $always = ['/dashboard', '/dashboard?range=7d', '/databases', '/tasks', '/notifications', '/settings', '/settings?section=tokens'];
 
         foreach (['anonymized' => [[], [...$viewer, ...$editor, ...$manager]], 'viewer' => [$viewer, [...$editor, ...$manager]], 'editor' => [[...$viewer, ...$editor], $manager], 'manager' => [[...$viewer, ...$editor, ...$manager], []]] as $role => [$open, $closed]) {
             $user = $this->member($role);
@@ -123,6 +123,22 @@ class PagesTest extends TestCase
         foreach ([...$this->databasePages(), ...$viewer, ...$manager] as $page) {
             $this->assertContains($this->actingAs($stranger)->get($page)->status(), [403, 404], "stranger {$page}");
         }
+    }
+
+    public function test_the_first_page_of_a_database_shows_each_role_its_part(): void
+    {
+        $this->artisan('mario:metrics')->assertSuccessful();
+        $this->actingAs($this->admin)->get('/databases/mt_shop/usage?range=7d')->assertRedirect('/databases/mt_shop?range=7d');
+        $this->get('/databases/mt_shop')->assertSee('Largest tables')->assertSee('Last backup')->assertSee('Where the time goes');
+        $this->get('/dashboard')->assertSee('Processor and memory')->assertSee('Busiest databases');
+
+        $this->actingAs($this->member('viewer'))->get('/databases/mt_shop')->assertSee('Where the time goes')->assertDontSee('Last backup');
+        $this->actingAs($this->member('anonymized'))->get('/databases/mt_shop')->assertSee('Largest tables')->assertDontSee('Where the time goes')->assertDontSee('To look at')->assertDontSee('Last backup');
+
+        // The dashboard of a person is about their databases, not about the server.
+        $this->database('mt_hidden');
+        $this->get('/dashboard')->assertOk()->assertDontSee('Processor and memory')->assertDontSee('mt_hidden');
+        $this->actingAs(User::factory()->create(['role' => 'user']))->get('/dashboard')->assertOk()->assertDontSee('Busiest databases')->assertDontSee('mt_shop');
     }
 
     public function test_the_anonymized_role_never_sees_a_real_value(): void

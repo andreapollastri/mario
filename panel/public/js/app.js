@@ -142,7 +142,7 @@
         if (event.target.tagName === 'DIALOG' && event.target.open) {
             var box = event.target.getBoundingClientRect();
             var inside = event.clientX >= box.left && event.clientX <= box.right && event.clientY >= box.top && event.clientY <= box.bottom;
-            if (!inside) event.target.close();
+            if (!inside && !event.target.hasAttribute('data-busy')) event.target.close();
         }
     });
 

@@ -43,7 +43,7 @@ class StructureController extends Controller
         $request->validate(['confirm' => ['required', 'in:'.$table]], ['confirm.*' => 'Type the name of the table to delete it.']);
         $this->structure($request, $database)->dropTable($table);
 
-        return redirect()->route('databases.show', $database)->with('status', "{$table} is deleted.");
+        return redirect()->route('tables.index', $database)->with('status', "{$table} is deleted.");
     }
 
     public function truncate(Request $request, Database $database, string $table): RedirectResponse

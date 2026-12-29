@@ -217,10 +217,10 @@ foreach (['shop' => [84_000, 5_200, 0.6], 'blog' => [21_000, 260, 0.2], 'crm' =>
         $at = now()->utc()->subHours($h)->startOfHour();
         $daily = 0.55 + 0.45 * sin(($at->hour - 9) / 24 * 2 * M_PI) - ($at->isWeekend() ? 0.25 : 0);
         $factor = max(0.05, $daily) * mt_rand(80, 120) / 100;
-        $row = ['database' => $name, 'resolution' => DatabaseMetrics::HOURLY, 'at' => $at->toDateTimeString(), 'bytes' => (int) ($size * (1 - $growth / 100 * $h / 24)), 'tables' => $tables, 'connections' => null, 'reads' => (int) ($reads / 24 * $factor), 'writes' => (int) ($writes / 24 * $factor)];
+        $row = ['database' => $name, 'resolution' => DatabaseMetrics::HOURLY, 'at' => $at->toDateTimeString(), 'bytes' => (int) ($size * (1 - $growth / 100 * $h / 24)), 'tables' => $tables, 'connections' => max(1, (int) round(12 * $factor)), 'reads' => (int) ($reads / 24 * $factor), 'writes' => (int) ($writes / 24 * $factor)];
         $rows[] = $row;
         for ($m = 0; $h <= 72 && $m < 60; $m += 5) {
-            $rows[] = ['resolution' => DatabaseMetrics::FINE, 'at' => $at->copy()->addMinutes($m)->toDateTimeString(), 'connections' => mt_rand(1, 9), 'reads' => (int) ($row['reads'] / 12 * mt_rand(60, 140) / 100), 'writes' => (int) ($row['writes'] / 12 * mt_rand(60, 140) / 100)] + $row;
+            $rows[] = ['resolution' => DatabaseMetrics::FINE, 'at' => $at->copy()->addMinutes($m)->toDateTimeString(), 'connections' => max(1, (int) round($row['connections'] * mt_rand(60, 100) / 100)), 'reads' => (int) ($row['reads'] / 12 * mt_rand(60, 140) / 100), 'writes' => (int) ($row['writes'] / 12 * mt_rand(60, 140) / 100)] + $row;
         }
     }
     foreach (array_chunk($rows, 300) as $chunk) {

@@ -108,7 +108,7 @@ class Backup extends Model
 
     public function fileName(): string
     {
-        $extension = str_ends_with((string) ($this->path ?? $this->remote_path), '.sql') ? '.sql' : '.sql.gz';
+        $extension = preg_match('/\.(?:sql|zip)$/', (string) ($this->path ?? $this->remote_path), $match) === 1 ? $match[0] : '.sql.gz';
 
         return $this->database_name.'-'.$this->created_at?->format('Y-m-d-His').($this->anonymized ? '-anonymized' : '').$extension;
     }

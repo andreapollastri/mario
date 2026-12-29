@@ -61,4 +61,7 @@ if [ "$new" = 1 ]; then echo "Filling it, about a minute…"; php "$root/demo/se
 
 php artisan schedule:work >"$state/logs/schedule.log" 2>&1 &
 echo "Open http://127.0.0.1:$port — demo@mario.test / mario-demo"
-PHP_CLI_SERVER_WORKERS=6 exec php -d upload_max_filesize=64M -d post_max_size=80M artisan serve --host=0.0.0.0 --port="$port" --no-reload >"$state/logs/panel.log" 2>&1
+# In a file and not with -d: the server that `artisan serve` starts does not get its options. An upload comes in pieces of 16 MB.
+mkdir -p "$state/php"
+printf 'upload_max_filesize = 64M\npost_max_size = 80M\n' >"$state/php/uploads.ini"
+PHP_INI_SCAN_DIR=":$state/php" PHP_CLI_SERVER_WORKERS=6 exec php artisan serve --host=0.0.0.0 --port="$port" --no-reload >"$state/logs/panel.log" 2>&1

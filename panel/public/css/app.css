@@ -888,6 +888,7 @@ a.cell-main:hover { text-decoration: underline; }
 a.figure:hover { background: var(--surface); }
 .figure-label { font-size: 0.8125rem; font-weight: 500; color: var(--muted); }
 .figure-value { font-size: 1.6rem; font-weight: 600; line-height: 1.2; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+.figure-value.figure-text { font-size: 1.1rem; line-height: 1.75; letter-spacing: -0.02em; }
 .figure-sub { font-size: 0.8125rem; color: var(--muted); }
 
 /* Ranked bars: one hue, thin, the value printed beside each */
@@ -905,6 +906,10 @@ a.figure:hover { background: var(--surface); }
 .rank-name a:hover { text-decoration: underline; }
 .rank-bar { display: block; height: 6px; background: var(--surface); border-radius: 999px; }
 .rank-bar > span { display: block; height: 100%; min-width: 4px; background: var(--neutral-fill); border-radius: 999px; }
+.rank-bar-split { display: flex; gap: 2px; background: none; }
+.rank-bar.rank-bar-split > span { min-width: 2px; }
+.rank-bar > .chart-reads { background: #3b82f6; }
+.rank-bar > .chart-writes { background: #16a34a; }
 .rank-value { min-width: 5.5rem; text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 
 .progress { display: block; height: 6px; overflow: hidden; background: var(--surface); border-radius: 999px; }
@@ -1566,14 +1571,25 @@ details.log summary { margin: 0.75rem 0 0.5rem; font-size: 0.875rem; color: var(
 .chart { display: block; width: 100%; height: auto; max-height: 15rem; margin-top: 0.5rem; overflow: visible; }
 .chart-grid { stroke: var(--line); stroke-width: 1; vector-effect: non-scaling-stroke; }
 .chart-axis { fill: var(--muted); font-size: 11px; font-family: var(--font); }
-.chart-line { fill: none; stroke: var(--ink); stroke-width: 2; vector-effect: non-scaling-stroke; }
+/* Two charts side by side are drawn smaller: their words are not. */
+.grid-2 .chart-axis { font-size: 14px; }
+@media (max-width: 640px) { .card .chart-axis { font-size: 20px; } }
+.chart-line { fill: none; stroke: var(--ink); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.chart-line-cpu { stroke: #8b5cf6; }
+.chart-line-memory { stroke: #0d9488; }
 .chart-area { fill: color-mix(in srgb, var(--ink) 8%, transparent); }
+.chart-column { fill: transparent; }
+.chart-cross { stroke: var(--faint); stroke-width: 1; opacity: 0; vector-effect: non-scaling-stroke; }
+.chart-dot { fill: var(--ink); stroke: var(--paper); stroke-width: 2; opacity: 0; }
+.chart-moment:hover .chart-cross, .chart-moment:hover .chart-dot { opacity: 1; }
 .chart-hit { fill: transparent; }
 .chart-hit:hover { fill: color-mix(in srgb, var(--ink) 6%, transparent); }
 .chart-reads { fill: #3b82f6; background: #3b82f6; }
 .chart-lists { fill: #a78bfa; background: #a78bfa; }
 .chart-writes { fill: #16a34a; background: #16a34a; }
 .chart-deletes { fill: #dc2626; background: #dc2626; }
+.chart-cpu { fill: #8b5cf6; background: #8b5cf6; }
+.chart-memory { fill: #0d9488; background: #0d9488; }
 .chart-legend { display: flex; flex-wrap: wrap; gap: 0.4rem 0.9rem; color: var(--muted); font-size: 0.8rem; }
 .chart-legend span { display: inline-flex; align-items: center; gap: 0.35rem; }
 .chart-legend i { display: inline-block; width: 0.6rem; height: 0.6rem; border-radius: 2px; }

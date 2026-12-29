@@ -21,8 +21,7 @@ return [
 <p>Who is connected, from where, what runs now and for how long. A query waiting for a lock names the one that holds it. Stop a query, or close a connection, from there.</p>
 
 <h2 id="usage">Usage</h2>
-<?= shot('usage', 'The Usage tab of the shop: size over time, rows read and changed, its largest tables') ?>
-<p>Of each database: size, rows read and changed, connections, its largest tables, over 24 hours, 3, 7 or 30 days.</p>
+<p>Size, rows read and changed, connections and largest tables of each database, over 24 hours, 3, 7 or 30 days, are on its <a href="/docs/databases/#overview">Overview</a>. The <em>Dashboard</em> adds them up for the databases you see, and names the busiest ones; admins also find there the queries, the processor and the memory of the server.</p>
 
 <h2 id="recorder">The recorder</h2>
 <p>Slow queries are only part of the story: an N+1 is made of fast ones. The recorder keeps <strong>every</strong> query of a database for 30 seconds to 15 minutes, and tells you what your application is really doing. See <a href="/docs/problems/#recorder">Problems</a>.</p>

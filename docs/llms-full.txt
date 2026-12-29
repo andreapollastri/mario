@@ -305,7 +305,7 @@ The managers of a database can do both on it. Applications keep their connection
 
 Download and upload
 
-Download gives you a normal .sql.gz: zcat shop.sql.gz | mariadb shop restores it anywhere, without Mario. Upload a dump takes a .sql or .sql.gz from mariadb-dump, mysqldump or another panel, up to 20 GB, in pieces, from the browser or the API. It becomes a copy like the others: nothing changes until you restore it.
+Download gives you a normal .sql.gz: zcat shop.sql.gz | mariadb shop restores it anywhere, without Mario. Upload a dump takes a .sql, .sql.gz or .zip from mariadb-dump, mysqldump or another panel, up to 20 GB, in pieces, from the browser or the API. It becomes a copy like the others: nothing changes until you restore it. To replace a database with it in one step, import it.
 
  A dump is a list of SQL statements, and an uploaded one could hold anything. It is loaded with an account that can touch one database only, and statements that point elsewhere — USE, CREATE DATABASE, DEFINERs of other users — are left out.
 
@@ -609,20 +609,31 @@ New database asks for a name — lowercase letters, digits, dashes and underscor
 
 Only admins create and delete databases. Everybody else works in the ones assigned to them.
 
-To bring one from elsewhere, import it from another server, or create it here and upload its dump.
+To bring one from elsewhere, import it from another server, or create it here and import its dump.
 
 Its tabs
 
 TabWhat is there
+OverviewIts size, activity and connections over time, its largest tables, what needs a look: below
 DataTables, rows, structure and the diagram: the data browser
 SQLA console with saved queries and execution plans
 AccessAddresses and database users: who gets in
 BackupsCopies, their schedule, restores: backups
 MirrorsRead-only copies that refresh themselves: mirrors
 AnonymizationWhat replaces personal data: anonymization
-MonitorProblems, slow queries, recordings, usage, limits: monitor
+MonitorProblems, slow queries, recordings, limits: monitor
 ConnectHost, port and lines to paste: connect your apps
 SettingsNote, size limit, duplicate, delete
+
+Overview
+
+The first page of a database: how big it is and how far from its limit, who is connected, when it was last copied. Under it, over 24 hours, 3, 7 or 30 days, the rows read and changed, the size and the connections; then its largest tables, the queries it spends its time on and the problems found. Each person sees the parts their role opens.
+
+Import a dump over it
+
+Import, on the Overview, takes a .zip, .sql.gz or .sql dump and puts it in the place of everything the database holds. It is for the managers of the database, and you type its name to confirm. A .zip holds one .sql file, without a password.
+
+What was there is copied first and kept for a week, like the file. If the dump does not load, that copy goes back in by itself. Its users, addresses and backups stay as they are. To look at a dump before it changes anything, upload it among the copies instead.
 
 Size limit
 
@@ -997,7 +1008,7 @@ Mario copies, checks, tunes and updates, and speaks up when something needs you.
 
  Restore everything, some tables, or into a new database; what was there is copied first
 
- Download and upload normal .sql.gz files, up to 20 GB
+ Download normal .sql.gz files, upload them or a .zip, up to 20 GB
 
  Mirrors: read-only copies that refresh themselves, keep a history, and freeze when the source loses its rows
 
@@ -1064,7 +1075,7 @@ Mario copies, checks, tunes and updates, and speaks up when something needs you.
 
  One bar on top, one page per database, light and dark. Admins see the server; everybody else sees their databases.
 
- Databases, space, queries and connections, what is wrong and the latest copies, at a glance.
+ Databases, space, queries, activity and connections over time, what is wrong and the latest copies, at a glance.
 
  Size, tables, who can reach each one, and its last copy.
 
@@ -1441,7 +1452,7 @@ Who is connected, from where, what runs now and for how long. A query waiting fo
 
 Usage
 
-Of each database: size, rows read and changed, connections, its largest tables, over 24 hours, 3, 7 or 30 days.
+Size, rows read and changed, connections and largest tables of each database, over 24 hours, 3, 7 or 30 days, are on its Overview. The Dashboard adds them up for the databases you see, and names the busiest ones; admins also find there the queries, the processor and the memory of the server.
 
 The recorder
 

@@ -19,7 +19,7 @@ class AuditActions
     private const array SKIP = [
         'login*', 'logout', 'two-factor*', 'password.*', 'passkey*', 'email-code*', 'user-password.*', 'user-profile-information.*',
         'sso.*', 'domains.*', 'email-settings.*', 'users.*', 'api.users.*', 'connections.check', 'api.connections.check', 'notifications.*', 'notification-channels.*', 'audit.*',
-        'settings.email-codes.*', 'settings.identities.*', 'queries.*', 'sql.run', 'api.query',
+        'settings.email-codes.*', 'settings.identities.*', 'queries.*', 'sql.run', 'api.query', 'databases.import',
     ];
 
     public function handle(Request $request, Closure $next): Response

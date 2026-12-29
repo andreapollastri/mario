@@ -27,7 +27,12 @@ class RestoreJob implements Job
         $safety = $this->backups->withFile($backup, $progress, fn (string $path) => $this->replacement->run($database, $path, $progress, $tables, [], $task->user));
         $task->forceFill(['output' => array_filter(['database' => $database->name, 'safety_backup_id' => $safety?->id])])->save();
 
-        return ($tables === null ? "{$database->name} is as it was on ".$backup->created_at?->format('M j, Y H:i').'.' : implode(', ', $tables).' restored from '.$backup->created_at?->format('M j, Y H:i').'.')
-            .($safety !== null ? ' What was there before is kept among its backups for a week.' : '');
+        return match (true) {
+            $tables !== null => implode(', ', $tables).' restored from '.$backup->created_at?->format('M j, Y H:i').'.',
+            // The date of a file from outside is the day it came, not the day of its data.
+            $backup->kind === 'upload' => "{$database->name} holds what was in the uploaded file".($backup->note !== null ? " ({$backup->note})" : '').'.',
+            default => "{$database->name} is as it was on ".$backup->created_at?->format('M j, Y H:i').'.',
+        }
+        .($safety !== null ? ' What was there before is kept among its backups for a week.' : '');
     }
 }

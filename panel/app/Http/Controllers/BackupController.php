@@ -3,10 +3,12 @@
 namespace App\Http\Controllers;
 
 use App\Access\BackupAccess;
+use App\Audit\Audit;
 use App\Copies\BackupDownload;
 use App\Copies\Backups;
 use App\Copies\BackupStore;
 use App\Copies\PlanInput;
+use App\Copies\Replacement;
 use App\Copies\Uploads;
 use App\MariaDb\Databases;
 use App\Models\Backup;
@@ -83,8 +85,30 @@ class BackupController extends Controller
         return back()->with('status', $plan->enabled ? 'The schedule is saved. The next backup is '.$plan->next()?->diffForHumans().'.' : 'Scheduled backups are off.');
     }
 
-    /** A dump in pieces: each one its offset, the last one closes the file. */
+    /** A dump that becomes a copy like the others: nothing changes in the database. */
     public function upload(Request $request, Database $database, Uploads $uploads): JsonResponse
+    {
+        return $this->receive($request, $database, $uploads, null, fn (Backup $backup): string => route('backups.show', $backup));
+    }
+
+    /** A dump that takes the place of what the database holds. Its name is asked with every piece: the first one is refused without it. */
+    public function import(Request $request, Database $database, Uploads $uploads): JsonResponse
+    {
+        $request->validate(['confirm' => ['required', Rule::in([$database->name])]], ['confirm.*' => 'Type the name of the database to replace what it holds.']);
+
+        return $this->receive($request, $database, $uploads, Replacement::SAFETY_DAYS, function (Backup $backup) use ($request, $database): string {
+            Audit::action('databases.imported', $database, ['file' => $backup->note, 'size' => $backup->size]);
+
+            return route('tasks.show', $this->tasks->restore($backup, $database, null, $request->user()));
+        });
+    }
+
+    /**
+     * A file in pieces: each one its offset, the last one closes it.
+     *
+     * @param  callable(Backup $backup): string  $then  where to go next
+     */
+    private function receive(Request $request, Database $database, Uploads $uploads, ?int $keepDays, callable $then): JsonResponse
     {
         $data = $request->validate([
             'upload' => ['required', 'uuid'], 'offset' => ['required', 'integer', 'min:0'], 'total' => ['required', 'integer', 'min:1'],
@@ -96,9 +120,9 @@ class BackupController extends Controller
         if ($received < (int) $data['total']) {
             return response()->json(['received' => $received]);
         }
-        $backup = $uploads->finish($database, $request->user(), $data['upload'], $data['name']);
+        $backup = $uploads->finish($database, $request->user(), $data['upload'], $data['name'], keepDays: $keepDays);
 
-        return response()->json(['received' => $received, 'url' => route('backups.show', $backup)]);
+        return response()->json(['received' => $received, 'url' => $then($backup)]);
     }
 
     public function show(Request $request, Backup $backup): View

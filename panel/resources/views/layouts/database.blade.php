@@ -45,7 +45,8 @@
 </div>
 
 <nav class="tabs" aria-label="Database">
-    <a href="{{ route('databases.show', $database) }}" @class(['tab', 'is-active' => $tab === 'data'])>Data</a>
+    <a href="{{ route('databases.show', $database) }}" @class(['tab', 'is-active' => $tab === 'overview'])>Overview</a>
+    <a href="{{ route('tables.index', $database) }}" @class(['tab', 'is-active' => $tab === 'data'])>Data</a>
     @if ($role->atLeast(DatabaseRole::Viewer))
         <a href="{{ route('sql.show', $database) }}" @class(['tab', 'is-active' => $tab === 'sql'])>SQL</a>
     @endif
@@ -57,8 +58,6 @@
     @endif
     @if ($role->atLeast(DatabaseRole::Viewer))
         <a href="{{ route('monitor.database', $database) }}" @class(['tab', 'is-active' => $tab === 'monitor'])>Monitor</a>
-    @else
-        <a href="{{ route('databases.usage', $database) }}" @class(['tab', 'is-active' => $tab === 'monitor'])>Usage</a>
     @endif
     <a href="{{ route('databases.connect', $database) }}" @class(['tab', 'is-active' => $tab === 'connect'])>Connect</a>
     @if ($isManager)

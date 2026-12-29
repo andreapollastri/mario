@@ -128,6 +128,17 @@
         var fill = form.querySelector('[data-upload-fill]');
         var label = form.querySelector('[data-upload-text]');
         var button = form.querySelector('[type="submit"]');
+        var cancel = form.querySelector('[data-dialog-close]');
+        var dialog = form.closest('dialog');
+        var typed = form.querySelector('[data-upload-confirm]');
+        var request = null;
+        // The upload going on: a retry left behind by one that was closed does nothing.
+        var current = null;
+
+        // What replaces something asks for its name first.
+        function ready() { button.disabled = busy || (!!typed && typed.value.trim() !== typed.getAttribute('data-upload-confirm')); }
+        if (typed) typed.addEventListener('input', ready);
+        ready();
 
         function size(bytes) {
             var units = ['B', 'KB', 'MB', 'GB', 'TB'];
@@ -144,12 +155,29 @@
 
             return [h.slice(0, 8), h.slice(8, 12), h.slice(12, 16), h.slice(16, 20), h.slice(20)].join('-');
         }
-        function fail(message) {
+        function stop() {
             busy = false;
-            button.disabled = false;
+            request = current = null;
+            window.onbeforeunload = null;
+            if (dialog) dialog.removeAttribute('data-busy');
+            if (cancel) cancel.disabled = false;
             progress.hidden = true;
+            ready();
+        }
+        function fail(message) {
+            stop();
             error.hidden = false;
             error.textContent = message;
+        }
+        // Closed half way, nothing arrives and nothing changes. Only its button does it: not a click
+        // outside, not Esc.
+        if (dialog) {
+            dialog.addEventListener('cancel', function (event) { if (busy) event.preventDefault(); });
+            dialog.addEventListener('close', function () {
+                if (!busy) return;
+                if (request) request.abort();
+                stop();
+            });
         }
 
         form.addEventListener('submit', function (event) {
@@ -157,22 +185,25 @@
             var file = form.querySelector('[type="file"]').files[0];
             if (!file || busy) return;
             error.hidden = true;
-            if (!/\.(sql|gz)$/i.test(file.name)) return fail('Pick a .sql or .sql.gz file.');
+            if (!/\.(sql|gz|zip)$/i.test(file.name)) return fail('Pick a .sql, .sql.gz or .zip file.');
             if (file.size > parseInt(form.getAttribute('data-max'), 10)) return fail('That file is too large: ' + size(file.size) + '.');
             busy = true;
-            button.disabled = true;
+            ready();
+            if (dialog) dialog.setAttribute('data-busy', '');
             progress.hidden = false;
-            var id = uuid();
+            var id = current = uuid();
             var tries = 0;
 
             function send(offset) {
+                if (current !== id) return;
                 var body = new FormData();
                 body.append('upload', id);
                 body.append('offset', offset);
                 body.append('total', file.size);
                 body.append('name', file.name);
+                if (typed) body.append(typed.name, typed.value.trim());
                 body.append('piece', file.slice(offset, offset + PIECE), 'piece');
-                var request = new XMLHttpRequest();
+                request = new XMLHttpRequest();
                 request.open('POST', form.action);
                 request.setRequestHeader('Accept', 'application/json');
                 request.setRequestHeader('X-CSRF-TOKEN', Mario.csrf);
@@ -180,9 +211,9 @@
                 request.onerror = function () { again(offset, 'The connection dropped.'); };
                 request.onload = function () {
                     var data = {};
-                    try { data = JSON.parse(request.responseText); } catch (e) { /* not JSON */ }
-                    if (request.status >= 500 || request.status === 429) return again(offset, Mario.errorMessage(request.status, data));
-                    if (request.status >= 400) return fail(Mario.errorMessage(request.status, data));
+                    try { data = JSON.parse(this.responseText); } catch (e) { /* not JSON */ }
+                    if (this.status >= 500 || this.status === 429) return again(offset, Mario.errorMessage(this.status, data));
+                    if (this.status >= 400) return fail(Mario.errorMessage(this.status, data));
                     tries = 0;
                     if (data.url) { window.onbeforeunload = null; window.location.href = data.url; return; }
                     send(data.received);
@@ -191,11 +222,14 @@
             }
             function again(offset, message) {
                 if (++tries > 5) return fail(message + ' Try again.');
+                if (cancel) cancel.disabled = false;
                 label.textContent = message + ' Trying again…';
                 setTimeout(function () { send(offset); }, 1500 * tries);
             }
             function show(sent) {
                 fill.style.width = (sent / file.size * 100) + '%';
+                // All of it has left: from here on it is the server's, and its task can be stopped from its page.
+                if (cancel) cancel.disabled = sent >= file.size;
                 label.textContent = sent >= file.size ? 'Checking the file…' : size(sent) + ' of ' + size(file.size);
             }
             window.onbeforeunload = function () { return busy ? 'The upload is not finished.' : undefined; };

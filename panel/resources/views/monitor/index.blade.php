@@ -4,10 +4,9 @@
 @use('App\Monitor\Finding')
 @use('App\Support\Format')
 @use('App\Support\SvgChart')
-@use('Illuminate\Support\Carbon')
 
 @php
-    $time = fn (int $t) => Carbon::createFromTimestamp($t, config('app.timezone'))->format($range === '24h' ? 'H:i' : ($range === '3d' ? 'D H:i' : 'M j'));
+    $time = DatabaseMetrics::clock($range);
     $percent = fn ($value) => round((float) $value).'%';
     $points = $metrics['points'];
 @endphp
@@ -42,7 +41,7 @@
     </section>
 </div>
 
-<div class="toolbar"><nav class="mini-tabs" aria-label="Period">@foreach (DatabaseMetrics::RANGES as $key => [$label])<a href="{{ route('monitor.index', ['range' => $key]) }}" @class(['is-active' => $key === $range])>{{ $label }}</a>@endforeach</nav></div>
+@include('partials.ranges', ['to' => fn (string $key): string => route('monitor.index', ['range' => $key])])
 <div class="grid-2">
     <section class="card"><h2>Processor</h2>{!! SvgChart::area($points, 'cpu', $percent, $time, 'Processor in use over '.$metrics['label'], 100) !!}</section>
     <section class="card"><h2>Memory</h2>{!! SvgChart::area($points, 'memory', $percent, $time, 'Memory in use over '.$metrics['label'], 100) !!}</section>

@@ -74,6 +74,10 @@ class BackupDownload
 
     private function file(string $path, string $name): BinaryFileResponse
     {
-        return response()->download($path, $name, ['Content-Type' => str_ends_with($name, '.gz') ? 'application/gzip' : 'application/sql']);
+        return response()->download($path, $name, ['Content-Type' => match (pathinfo($name, PATHINFO_EXTENSION)) {
+            'gz' => 'application/gzip',
+            'zip' => 'application/zip',
+            default => 'application/sql',
+        }]);
     }
 }

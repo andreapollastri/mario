@@ -7,12 +7,16 @@ use Generator;
 use ZipArchive;
 
 /**
- * The lines of a dump: a .sql file, a .sql.gz, or the first .sql of a .zip. What it is is told from its
+ * The lines of a dump: a .sql file, a .sql.gz, or the only .sql of a .zip. What it is is told from its
  * first bytes, not from its name.
  */
 final class DumpReader
 {
     private const int CHUNK = 1048576;
+
+    private const string ZIP = "PK\x03\x04";
+
+    private const string GZIP = "\x1f\x8b";
 
     private int $position = 0;
 
@@ -33,6 +37,40 @@ final class DumpReader
         return min($this->position, $this->size);
     }
 
+    /** What the file is, as the end of its name: .sql, .sql.gz or .zip. */
+    public function extension(): string
+    {
+        $magic = (string) @file_get_contents($this->path, length: 4);
+
+        return match (true) {
+            str_starts_with($magic, self::ZIP) => '.zip',
+            str_starts_with($magic, self::GZIP) => '.sql.gz',
+            default => '.sql',
+        };
+    }
+
+    /** The bytes of SQL in the file; 0 when only reading all of it would tell. */
+    public function rawSize(): int
+    {
+        return match ($this->extension()) {
+            '.zip' => $this->entry()[2],
+            '.sql.gz' => 0,
+            default => $this->size,
+        };
+    }
+
+    /** The first bytes of the SQL, out of what it is packed in. */
+    public function head(int $length = 65_536): string
+    {
+        foreach ($this->chunks() as $chunk) {
+            self::refuseOthers($chunk);
+
+            return substr($chunk, 0, $length);
+        }
+
+        return '';
+    }
+
     /** @return Generator<int, string> lines with their line break */
     public function lines(): Generator
     {
@@ -41,9 +79,7 @@ final class DumpReader
         foreach ($this->chunks() as $chunk) {
             if ($first) {
                 $chunk = str_starts_with($chunk, "\xEF\xBB\xBF") ? substr($chunk, 3) : $chunk;
-                if (str_starts_with($chunk, 'PGDMP') || str_contains(substr($chunk, 0, 2048), 'PostgreSQL database dump')) {
-                    throw new EngineException('This is a copy of a PostgreSQL database: MariaDB cannot load it.');
-                }
+                self::refuseOthers($chunk);
                 $first = false;
             }
             $end = strrpos($chunk, "\n");
@@ -65,6 +101,13 @@ final class DumpReader
         }
     }
 
+    private static function refuseOthers(string $head): void
+    {
+        if (str_starts_with($head, 'PGDMP') || str_contains(substr($head, 0, 2048), 'PostgreSQL database dump')) {
+            throw new EngineException('This is a copy of a PostgreSQL database: MariaDB cannot load it.');
+        }
+    }
+
     /** @return Generator<int, string> */
     private function chunks(): Generator
     {
@@ -77,12 +120,12 @@ final class DumpReader
             $magic = (string) fread($file, 4);
             rewind($file);
 
-            if (str_starts_with($magic, "PK\x03\x04")) {
+            if (str_starts_with($magic, self::ZIP)) {
                 yield from $this->zip();
-            } elseif (str_starts_with($magic, "\x1f\x8b")) {
+            } elseif (str_starts_with($magic, self::GZIP)) {
                 yield from $this->gzip($file);
             } elseif (str_starts_with($magic, 'BZh') || $magic === "\x28\xb5\x2f\xfd" || str_starts_with($magic, "\xfd7zX") || str_starts_with($magic, "7z\xbc\xaf")) {
-                throw new EngineException('Mario reads .sql, .sql.gz and .zip files: compress this one again as gzip.');
+                throw new EngineException('Mario reads .sql, .sql.gz and .zip files: compress this one again as one of those.');
             } else {
                 while (! feof($file)) {
                     $chunk = (string) fread($file, self::CHUNK);
@@ -135,42 +178,61 @@ final class DumpReader
         }
     }
 
-    /** @return Generator<int, string> */
-    private function zip(): Generator
+    /**
+     * The .sql of a .zip. What a Mac adds beside it does not count.
+     *
+     * @return array{0: ZipArchive, 1: int, 2: int} the archive, the place of the file in it, its bytes
+     */
+    private function entry(): array
     {
         $zip = new ZipArchive;
         if ($zip->open($this->path, ZipArchive::RDONLY) !== true) {
-            throw new EngineException('The .zip file cannot be opened.');
+            throw new EngineException('The .zip file cannot be opened: it is damaged, or its end is missing.');
         }
 
-        $names = [];
+        $found = [];
         for ($i = 0; $i < $zip->numFiles; $i++) {
             $name = (string) $zip->getNameIndex($i);
-            if (str_ends_with(strtolower($name), '.sql') && ! str_starts_with($name, '__MACOSX/')) {
-                $names[] = $name;
+            if (str_ends_with(strtolower($name), '.sql') && ! str_starts_with($name, '__MACOSX/') && ! str_starts_with(basename($name), '._')) {
+                $found[] = $i;
             }
         }
 
-        if (count($names) !== 1) {
-            throw new EngineException($names === [] ? 'There is no .sql file in the .zip.' : 'The .zip holds more than one .sql file: upload one at a time.');
+        if (count($found) !== 1) {
+            throw new EngineException($found === [] ? 'There is no .sql file in the .zip.' : 'The .zip holds more than one .sql file: upload one at a time.');
         }
 
-        $stat = $zip->statName($names[0]);
-        $stream = $zip->getStream($names[0]);
+        return [$zip, $found[0], (int) ($zip->statIndex($found[0])['size'] ?? 0)];
+    }
+
+    /** @return Generator<int, string> */
+    private function zip(): Generator
+    {
+        [$zip, $index, $size] = $this->entry();
+        $stream = $zip->getStreamIndex($index);
         if ($stream === false) {
             throw new EngineException('The .zip file cannot be read (is it protected by a password?).');
         }
 
-        $read = 0;
-        while (! feof($stream)) {
-            $chunk = (string) fread($stream, self::CHUNK);
-            $read += strlen($chunk);
-            $this->position = (int) ($this->size * min(1, $read / max(1, (int) ($stat['size'] ?? 1))));
-            if ($chunk !== '') {
-                yield $chunk;
+        try {
+            $read = 0;
+            while (! feof($stream)) {
+                $chunk = @fread($stream, self::CHUNK);
+                if ($chunk === false) {
+                    throw new EngineException('The .zip file is damaged: it cannot be decompressed to the end.');
+                }
+                $read += strlen($chunk);
+                $this->position = (int) ($this->size * min(1, $read / max(1, $size)));
+                if ($chunk !== '') {
+                    yield $chunk;
+                }
             }
+            if ($read !== $size) {
+                throw new EngineException('The .zip file is damaged: it cannot be decompressed to the end.');
+            }
+        } finally {
+            fclose($stream);
+            $zip->close();
         }
-        fclose($stream);
-        $zip->close();
     }
 }
