@@ -1630,6 +1630,10 @@ details.log summary { margin: 0.75rem 0 0.5rem; font-size: 0.875rem; color: var(
 .filter select { width: auto; max-width: 10rem; }
 .filter input { width: 9rem; }
 .grid-note { margin: 0 0 0.75rem; color: var(--muted); font-size: 0.85rem; }
+.grid-hint { margin-left: auto; color: var(--muted); font-size: 0.8rem; }
+@media (max-width: 640px) { .grid-hint { flex-basis: 100%; margin-left: 0; } }
+.by-touch { display: none; }
+@media (hover: none) { .by-touch { display: inline; } .by-mouse { display: none; } }
 .grid-wrap { max-height: calc(100vh - 15rem); min-height: 12rem; overflow: auto; }
 .grid { width: max-content; min-width: 100%; font-size: 0.82rem; border-collapse: separate; border-spacing: 0; }
 .grid th { position: sticky; top: 0; z-index: 1; padding: 0.5rem 0.75rem; font-family: var(--mono); font-size: 0.76rem; font-weight: 600; text-align: left; text-transform: none; letter-spacing: 0; white-space: nowrap; color: var(--ink); background: var(--raised); border-bottom: 1px solid var(--line); }
@@ -1644,6 +1648,35 @@ details.log summary { margin: 0.75rem 0 0.5rem; font-size: 0.875rem; color: var(
 .col-open a { display: inline-grid; place-items: center; width: 1.4rem; height: 1.4rem; color: var(--faint); border-radius: var(--radius-sm); }
 .col-open a:hover { color: var(--ink); background: var(--surface); }
 .col-open svg { width: 14px; height: 14px; }
+/* A value changed in place: the pencil under the pointer, the field, then what it will be. */
+.grid td[data-cell] { position: relative; }
+.cell-edit { position: absolute; top: 50%; right: 0.2rem; display: grid; place-items: center; width: 1.5rem; height: 1.5rem; padding: 0; color: var(--ink); background: var(--raised); border: 1px solid var(--line); border-radius: var(--radius-sm); transform: translateY(-50%); cursor: pointer; }
+.col-num .cell-edit { right: auto; left: 0.2rem; }
+.cell-edit svg { width: 13px; height: 13px; }
+.grid td.is-editing { overflow: visible; padding-top: 0.2rem; padding-bottom: 0.2rem; }
+.grid td.is-editing > :not(.cell-editor), .grid td.is-changed > :not(.cell-now):not(.cell-editor):not(.cell-edit) { display: none; }
+.grid td.is-changed { background: var(--signal-soft); box-shadow: inset 2px 0 0 var(--signal); }
+.cell-now:not(.null) { font-weight: 600; }
+.cell-editor { display: flex; align-items: flex-start; gap: 0.25rem; }
+.cell-editor input, .cell-editor select, .cell-editor textarea { width: 100%; min-width: 9rem; max-width: none; min-height: 1.7rem; padding: 0.15rem 0.4rem; font-family: var(--mono); font-size: 0.78rem; }
+.cell-editor textarea { min-width: 18rem; }
+.dialog-wide { width: min(46rem, calc(100vw - 2rem)); }
+.change-list { max-height: 45vh; margin: 0.9rem 0 0.4rem; overflow: auto; border: 1px solid var(--line); border-radius: var(--radius-sm); }
+.change-list table { width: 100%; font-size: 0.8rem; }
+.change-list th, .change-list td { padding: 0.45rem 0.7rem; vertical-align: top; text-align: left; }
+.change-list td { max-width: 14rem; font-family: var(--mono); overflow-wrap: anywhere; white-space: pre-wrap; }
+.change-list td small { display: block; color: var(--muted); font-family: var(--font); }
+.change-list td:nth-child(3) { color: var(--muted); }
+.change-list td:nth-child(4) { font-weight: 600; }
+/* On a phone each change is a block of its own: four columns would cut the values to pieces. */
+@media (max-width: 640px) {
+  .change-list thead { display: none; }
+  .change-list tr { position: relative; display: block; padding: 0.5rem 0.7rem; }
+  .change-list tr + tr { border-top: 1px solid var(--line-soft); }
+  .change-list td { display: flex; gap: 0.6rem; max-width: none; padding: 0.1rem 0; border: 0; }
+  .change-list td[data-label]::before { content: attr(data-label); flex: 0 0 4.2rem; color: var(--muted); font-family: var(--font); font-weight: 400; }
+  .change-list td:last-child { position: absolute; top: 0.45rem; right: 0.6rem; }
+}
 .grid tr.is-selected td { background: var(--signal-soft); }
 .null { color: var(--faint); font-family: var(--font); font-size: 0.72rem; font-style: italic; }
 .masked { color: var(--warn); }

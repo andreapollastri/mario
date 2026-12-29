@@ -5,7 +5,7 @@
 @section('here')<a href="{{ route('tables.show', [$database, $table['name']]) }}" class="mono">{{ $table['name'] }}</a><span class="sep">/</span><span>{{ $row ? 'edit' : 'new row' }}</span>@endsection
 
 @section('table')
-<form method="POST" action="{{ $row ? route('rows.update', [$database, $table['name']]) : route('rows.store', [$database, $table['name']]) }}" enctype="multipart/form-data" class="card" data-row-form>
+<form method="POST" action="{{ $row ? route('rows.update', [$database, $table['name']]) : route('rows.store', [$database, $table['name']]) }}" enctype="multipart/form-data" class="card" data-row-form @if ($row) data-confirm="It goes into {{ $table['name'] }} right away. What was there before is only in the backups." data-confirm-title="Save this row?" data-confirm-label="Save" @endif>
     @csrf
     @if ($row) @method('PUT')<input type="hidden" name="key" value="{{ $row['key'] }}"><input type="hidden" name="version" value="{{ $row['version'] }}"> @endif
     <h2>{{ $row ? 'Edit the row' : ($from ? 'New row, from another one' : 'New row') }}</h2>

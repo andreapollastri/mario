@@ -315,6 +315,251 @@
         update();
     });
 
+    // --- Values changed in the grid: a double click opens one, and nothing is written until all of them
+    // were looked at together ---------------------------------------------------------------------------
+    (function () {
+        var source = doc.querySelector('[data-grid-data]');
+        var table = doc.querySelector('[data-grid]');
+        if (!source || !table) return;
+        var grid = JSON.parse(source.textContent);
+        var lines = all('tbody tr', table);
+        var bar = doc.querySelector('[data-change-bar]');
+        var dialog = doc.getElementById('changes');
+        var save = dialog.querySelector('[data-change-save]');
+        var back = dialog.querySelector('[data-dialog-close]');
+        var error = dialog.querySelector('[data-change-error]');
+        var changes = {};   // 'row:column' => what it becomes
+        var editing = null; // closes the field that is open
+        var leaving = false;
+
+        var pencil = doc.createElement('button');
+        pencil.type = 'button';
+        pencil.className = 'cell-edit';
+        pencil.setAttribute('aria-label', 'Change this value');
+        pencil.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4"/></svg>';
+
+        function place(td) { return { row: lines.indexOf(td.parentNode), column: parseInt(td.getAttribute('data-cell'), 10) }; }
+        function cell(at) { return lines[at.row].querySelector('[data-cell="' + at.column + '"]'); }
+        function was(at) { return grid.rows[at.row].cells[at.column]; }
+        function id(at) { return at.row + ':' + at.column; }
+        function now(at) { return id(at) in changes ? changes[id(at)] : was(at); }
+        function can(at) { return !!grid.columns[at.column].kind && was(at) !== false; }
+        function list() {
+            return Object.keys(changes).map(function (key) { return { row: +key.split(':')[0], column: +key.split(':')[1] }; })
+                .sort(function (a, b) { return a.row - b.row || a.column - b.column; });
+        }
+        function many(n, word) { return n + ' ' + word + (n === 1 ? '' : 's'); }
+        function same(a, b) { return a === b || (a !== null && b !== null && a.replace(/\r\n/g, '\n') === b.replace(/\r\n/g, '\n')); }
+
+        // A value as the grid writes it: NULL and an empty text are said, not shown.
+        function write(node, value) {
+            node.classList.toggle('null', value === null || value === '');
+            node.textContent = value === null ? 'NULL' : (value === '' ? 'empty' : (value.length > 600 ? value.slice(0, 600) + '…' : value));
+
+            return node;
+        }
+
+        function set(at, value) {
+            if (same(value, was(at))) delete changes[id(at)];
+            else changes[id(at)] = value;
+            paint(at);
+            count();
+        }
+
+        function paint(at) {
+            var td = cell(at);
+            var shown = td.querySelector('.cell-now');
+            var changed = id(at) in changes;
+            if (shown) shown.remove();
+            td.classList.toggle('is-changed', changed);
+            td.removeAttribute('title');
+            if (!changed) return;
+            shown = doc.createElement('span');
+            shown.className = 'cell-now';
+            td.appendChild(write(shown, changes[id(at)]));
+            var before = was(at);
+            td.title = 'Now: ' + (before === null ? 'NULL' : before || 'empty');
+        }
+
+        function count() {
+            var all = list();
+            var rows = all.filter(function (at, i) { return i === 0 || all[i - 1].row !== at.row; }).length;
+            bar.hidden = all.length === 0;
+            bar.querySelector('[data-change-count]').textContent = many(all.length, 'change') + ' in ' + many(rows, 'row') + ', not saved yet';
+            save.textContent = 'Save ' + many(all.length, 'change');
+            dialog.querySelector('[data-change-title]').textContent = 'Save ' + many(all.length, 'change') + '?';
+
+            return all;
+        }
+
+        function edit(at) {
+            var column = grid.columns[at.column];
+            if (editing) editing(true);
+            if (!can(at)) {
+                Mario.toast(column.generated ? column.name + ' is worked out by the server.' : 'This one does not fit in the grid: edit it from its row, with the pencil on the left.', true);
+                return;
+            }
+
+            var td = cell(at);
+            var value = now(at);
+            var touched = false;
+            var box = doc.createElement('div');
+            box.className = 'cell-editor';
+            var field;
+            if (column.kind === 'choice') {
+                field = doc.createElement('select');
+                (column.nullable ? [null] : []).concat(column.options, value !== null && column.options.indexOf(value) === -1 ? [value] : []).forEach(function (option) {
+                    var node = new Option(option === null ? 'NULL' : (option === '' ? 'empty' : option), option === null ? '' : option, false, option === value);
+                    node.nothing = option === null;
+                    field.add(node);
+                });
+            } else {
+                // A line cannot hold a break: a text that has one gets the larger field.
+                field = doc.createElement(column.kind === 'long' || (value || '').indexOf('\n') !== -1 ? 'textarea' : 'input');
+                if (field.tagName === 'TEXTAREA') field.rows = 4;
+                else field.type = 'text';
+                // Of a TEXT the server says the bytes, not the letters.
+                if (column.length && column.length < 65535) field.maxLength = column.length;
+                field.value = value === null ? '' : value;
+                field.placeholder = value === null ? 'NULL' : '';
+                field.autocomplete = 'off';
+                field.spellcheck = false;
+            }
+            field.setAttribute('aria-label', column.name);
+            field.addEventListener('input', function () { touched = true; });
+            box.appendChild(field);
+
+            if (column.nullable && column.kind !== 'choice') {
+                var nothing = doc.createElement('button');
+                nothing.type = 'button';
+                nothing.className = 'btn btn-xs';
+                nothing.textContent = 'NULL';
+                // Before the field loses the focus, which would keep what is typed.
+                nothing.addEventListener('mousedown', function (event) { event.preventDefault(); });
+                nothing.addEventListener('click', function () { close(false); set(at, null); });
+                box.appendChild(nothing);
+            }
+
+            function close(keep) {
+                if (editing !== close) return;
+                editing = null;
+                var typed = column.kind === 'choice' && field.selectedOptions[0] && field.selectedOptions[0].nothing ? null : field.value;
+                box.remove();
+                td.classList.remove('is-editing');
+                if (!keep || !touched) return;
+                if (typed !== null && !column.text && column.kind !== 'choice' && typed.trim() === '') {
+                    if (!column.nullable) { Mario.toast(column.name + ' needs a value.', true); return; }
+                    typed = null;
+                }
+                // The breaks of a text stay the ones it had.
+                if (typed !== null && /\r\n/.test(was(at) || '')) typed = typed.replace(/\r?\n/g, '\r\n');
+                set(at, typed);
+            }
+
+            field.addEventListener('keydown', function (event) {
+                if (event.isComposing) return;
+                if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close(false); }
+                // The grid is in a form: Enter must not send it.
+                else if (event.key === 'Enter' && (field.tagName !== 'TEXTAREA' || event.ctrlKey || event.metaKey)) { event.preventDefault(); close(true); }
+                else if (event.key === 'Tab') {
+                    event.preventDefault();
+                    var next = { row: at.row, column: at.column };
+                    do {
+                        next.column += event.shiftKey ? -1 : 1;
+                        if (next.column < 0) { next.row--; next.column = grid.columns.length - 1; }
+                        if (next.column >= grid.columns.length) { next.row++; next.column = 0; }
+                    } while (lines[next.row] && !can(next));
+                    close(true);
+                    if (lines[next.row]) edit(next);
+                }
+            });
+            field.addEventListener('blur', function () { close(true); });
+
+            pencil.remove();
+            editing = close;
+            td.classList.add('is-editing');
+            td.appendChild(box);
+            field.focus();
+            if (field.select) field.select();
+            box.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+        }
+
+        table.addEventListener('dblclick', function (event) {
+            var td = event.target.closest('td[data-cell]');
+            if (!td || td.classList.contains('is-editing')) return;
+            event.preventDefault();
+            edit(place(td));
+        });
+        table.addEventListener('mouseover', function (event) {
+            var td = event.target.closest('td[data-cell]');
+            if (!td || td.classList.contains('is-editing') || !can(place(td))) pencil.remove();
+            else if (pencil.parentNode !== td) td.appendChild(pencil);
+        });
+        table.addEventListener('mouseleave', function () { pencil.remove(); });
+        pencil.addEventListener('click', function () { edit(place(pencil.parentNode)); });
+
+        function review() {
+            var body = dialog.querySelector('[data-change-rows]');
+            body.textContent = '';
+            count().forEach(function (at) {
+                var row = body.insertRow();
+                row.insertCell().textContent = grid.key.map(function (name) {
+                    var column = grid.columns.findIndex(function (item) { return item.name === name; });
+
+                    return name + ' ' + (was({ row: at.row, column: column }) || '…');
+                }).join(', ');
+                var name = row.insertCell();
+                name.textContent = grid.columns[at.column].name;
+                if (grid.key.indexOf(grid.columns[at.column].name) !== -1) name.appendChild(doc.createElement('small')).textContent = 'the key of the row';
+                row.insertCell().appendChild(write(doc.createElement('span'), was(at)));
+                row.insertCell().appendChild(write(doc.createElement('span'), now(at)));
+                var undo = row.insertCell().appendChild(doc.createElement('button'));
+                undo.type = 'button';
+                undo.className = 'btn btn-xs';
+                undo.textContent = 'Undo';
+                ['Row', 'Column', 'Now', 'Becomes'].forEach(function (label, i) { row.cells[i].setAttribute('data-label', label); });
+                undo.addEventListener('click', function () {
+                    set(at, was(at));
+                    error.hidden = true;
+                    if (list().length) review();
+                    else dialog.close();
+                });
+            });
+        }
+
+        on('click', '[data-change-review]', function () {
+            if (editing) editing(true);
+            if (!list().length) return;
+            error.hidden = true;
+            review();
+            dialog.showModal();
+        });
+        on('click', '[data-change-drop]', function () { list().forEach(function (at) { set(at, was(at)); }); });
+
+        dialog.addEventListener('cancel', function (event) { if (save.disabled) event.preventDefault(); });
+        save.addEventListener('click', function () {
+            var rows = {};
+            list().forEach(function (at) {
+                (rows[at.row] = rows[at.row] || { key: grid.rows[at.row].key, cells: [] }).cells.push({ column: grid.columns[at.column].name, was: was(at), value: now(at) });
+            });
+            save.disabled = back.disabled = true;
+            error.hidden = true;
+            dialog.setAttribute('data-busy', '');
+            Mario.request(grid.url, { method: 'PATCH', json: { changes: Object.keys(rows).map(function (row) { return rows[row]; }) } }).then(function () {
+                leaving = true;
+                window.location.reload();
+            }).catch(function (problem) {
+                save.disabled = back.disabled = false;
+                dialog.removeAttribute('data-busy');
+                error.hidden = false;
+                error.textContent = problem.status ? problem.message : 'The connection dropped: reload the page to see whether they were saved.';
+            });
+        });
+        window.addEventListener('beforeunload', function (event) {
+            if (!leaving && list().length) event.preventDefault();
+        });
+    })();
+
     // Typing in a field takes its NULL away; a function takes the place of what is typed.
     all('[data-null-field]').forEach(function (row) {
         var nothing = row.querySelector('[data-null]');

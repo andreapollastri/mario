@@ -2,6 +2,13 @@
 
 All notable changes to Mario. Versions follow the release tags; servers on the stable channel install them at night.
 
+## Unreleased
+
+- Change values right in the rows of a table: double-click one, or use its pencil. The changes wait until you have reviewed them, before and after, and go in all together or none. If somebody changed a value in the meantime, nothing is written.
+- Each row has a pencil that opens its form, and the form asks before it saves.
+- A table whose rows cannot be changed says why: no key, a mirror, a role that only reads.
+- Fixed: saving a row from its form took away the spaces at the ends of its texts, also of the ones nobody had touched.
+
 ## 1.0.1
 
 - Import a dump over a database from its page: a `.zip`, `.sql.gz` or `.sql` takes the place of what it holds, after you type its name. What was there is copied first, and goes back in by itself if the dump does not load.

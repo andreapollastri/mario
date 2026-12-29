@@ -7,6 +7,7 @@ use App\Browser\CsvImport;
 use App\Browser\RowForm;
 use App\Browser\Rows;
 use App\Models\Database;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -85,6 +86,24 @@ class RowController extends Controller
         }
 
         return redirect()->route('rows.show', [$database, $table, 'key' => $key])->with('status', $values === [] ? 'Nothing changed.' : 'Saved.');
+    }
+
+    /** Values changed here and there in the grid, once they were looked at together: all of them go in, or none. */
+    public function change(Request $request, Database $database, string $table): JsonResponse
+    {
+        $changes = $request->validate([
+            'changes' => ['required', 'array', 'list', 'max:500'],
+            'changes.*.key' => ['required', 'string'],
+            'changes.*.cells' => ['required', 'array', 'list'],
+            'changes.*.cells.*.column' => ['required', 'string'],
+            'changes.*.cells.*.was' => ['present', 'nullable', 'string'],
+            'changes.*.cells.*.value' => ['present', 'nullable', 'string'],
+        ], ['changes.max' => 'Save 500 rows at a time.'])['changes'];
+
+        $rows = (new Rows(Browser::for($request->user(), $database)))->change($table, $changes);
+        $request->session()->flash('status', $rows === 1 ? 'Row saved.' : "{$rows} rows saved.");
+
+        return response()->json(['saved' => $rows]);
     }
 
     public function destroy(Request $request, Database $database, string $table): RedirectResponse
