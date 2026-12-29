@@ -23,7 +23,7 @@ return [
 
 <section class="hero">
   <div class="wrap hero-in">
-    <a class="pill" href="/docs/whats-new/"><b>v<?= e(VERSION) ?></b><span>New: import a zip over a database, charts for each one</span><?= icon('arrow') ?></a>
+    <a class="pill" href="/docs/whats-new/"><b>v<?= e(VERSION) ?></b><span>New: change values right in the rows of a table</span><?= icon('arrow') ?></a>
     <h1>Your own MariaDB<span class="line2"><span class="mark draw">that looks after itself.</span></span></h1>
     <p class="lede">Mario turns an Ubuntu server into a <strong>database server you can hand out</strong>: databases and users from a clean panel or an API, open only to the addresses you list; copies that were tried, mirrors, data without the people in it; and a monitor that tells you <strong>which query to fix, and how</strong>.</p>
     <div class="hero-cta">

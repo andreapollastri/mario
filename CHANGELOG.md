@@ -2,7 +2,7 @@
 
 All notable changes to Mario. Versions follow the release tags; servers on the stable channel install them at night.
 
-## Unreleased
+## 1.0.2
 
 - Change values right in the rows of a table: double-click one, or use its pencil. The changes wait until you have reviewed them, before and after, and go in all together or none. If somebody changed a value in the meantime, nothing is written.
 - Each row has a pencil that opens its form, and the form asks before it saves.
