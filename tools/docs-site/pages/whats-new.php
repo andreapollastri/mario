@@ -8,6 +8,13 @@ return [
     'og' => ['title' => 'Mario {1.0}', 'kicker' => 'Docs · Start'],
     'body' => function () { ?>
 
+<h2 id="v1-0-2">1.0.2</h2>
+<div class="defs">
+  <dl><dt>Change values in the rows</dt><dd>Double-click a value in a table, or use its pencil. The changes wait until you have reviewed them, before and after, and go in all together or none. <a href="/docs/data/#rows">Rows</a></dd></dl>
+  <dl><dt>Rows that cannot be changed say why</dt><dd>A table without a key, a mirror, a role that only reads.</dd></dl>
+  <dl><dt>Fixed: spaces in texts</dt><dd>Saving a row from its form no longer takes away the ones at the ends.</dd></dl>
+</div>
+
 <h2 id="v1-0-1">1.0.1</h2>
 <div class="defs">
   <dl><dt>Import over a database</dt><dd>A <code>.zip</code>, <code>.sql.gz</code> or <code>.sql</code> takes the place of what a database holds, after you type its name; what was there is copied first. <a href="/docs/databases/#import">Import a dump</a></dd></dl>
