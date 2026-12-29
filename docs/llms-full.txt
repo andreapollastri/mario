@@ -1,4 +1,4 @@
-# Mario 1.0.0 — the documentation
+# Mario 1.0.1 — the documentation
 
 Source: https://mario.web.ap.it/
 
@@ -851,7 +851,7 @@ URL: https://mario.web.ap.it/
 
 Turn an Ubuntu server into a MariaDB server you can hand out: databases and users by IP address, tested backups to S3 and SFTP, mirrors, anonymized copies, a monitor that finds N+1 queries, automatic tuning and updates. Open source.
 
-v1.0.0The first release: it finds your N+1 queries too
+v1.0.1New: import a zip over a database, charts for each one
  Your own MariaDBthat looks after itself.
 
  Mario turns an Ubuntu server into a database server you can hand out: databases and users from a clean panel or an API, open only to the addresses you list; copies that were tried, mirrors, data without the people in it; and a monitor that tells you which query to fix, and how.
@@ -2001,7 +2001,20 @@ URL: https://mario.web.ap.it/docs/whats-new/
 
 What is in Mario 1.0: a MariaDB server with a panel and an API, access by address, copies that are tried, mirrors, anonymization, a monitor that finds N+1 queries, and a server that tunes and updates itself.
 
+1.0.1
+
+ Import over a database
+A .zip, .sql.gz or .sql takes the place of what a database holds, after you type its name; what was there is copied first. Import a dump
+
+ An Overview for each database
+Size, activity and connections over time, its largest tables, its slow queries, what needs a look. Overview
+
+ Charts on the dashboard
+Activity, data, connections and the busiest databases; for admins, the queries, the processor and the memory of the server too. Usage
+
 1.0
+
+The first release.
 
  Databases
 Create, duplicate, limit, adopt, delete; a user, its addresses and its copies in the same form. Databases

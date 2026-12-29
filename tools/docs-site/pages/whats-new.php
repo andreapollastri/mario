@@ -4,11 +4,19 @@ return [
     'path' => '/docs/whats-new/',
     'title' => 'What’s new',
     'description' => 'What is in Mario 1.0: a MariaDB server with a panel and an API, access by address, copies that are tried, mirrors, anonymization, a monitor that finds N+1 queries, and a server that tunes and updates itself.',
-    'lead' => 'The first release. The full list is in <code>CHANGELOG.md</code>.',
+    'lead' => 'What came with each release. The full list is in <code>CHANGELOG.md</code>.',
     'og' => ['title' => 'Mario {1.0}', 'kicker' => 'Docs · Start'],
     'body' => function () { ?>
 
+<h2 id="v1-0-1">1.0.1</h2>
+<div class="defs">
+  <dl><dt>Import over a database</dt><dd>A <code>.zip</code>, <code>.sql.gz</code> or <code>.sql</code> takes the place of what a database holds, after you type its name; what was there is copied first. <a href="/docs/databases/#import">Import a dump</a></dd></dl>
+  <dl><dt>An Overview for each database</dt><dd>Size, activity and connections over time, its largest tables, its slow queries, what needs a look. <a href="/docs/databases/#overview">Overview</a></dd></dl>
+  <dl><dt>Charts on the dashboard</dt><dd>Activity, data, connections and the busiest databases; for admins, the queries, the processor and the memory of the server too. <a href="/docs/monitor/#usage">Usage</a></dd></dl>
+</div>
+
 <h2 id="v1-0">1.0</h2>
+<p>The first release.</p>
 <div class="defs">
   <dl><dt>Databases</dt><dd>Create, duplicate, limit, adopt, delete; a user, its addresses and its copies in the same form. <a href="/docs/databases/">Databases</a></dd></dl>
   <dl><dt>Access by address</dt><dd>A list for each database, enforced by MariaDB’s accounts and by the firewall; users with a scope on each database and limits of their own. <a href="/docs/access/">Users and addresses</a></dd></dl>
