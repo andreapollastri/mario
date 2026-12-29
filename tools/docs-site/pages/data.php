@@ -17,8 +17,10 @@ return [
   <li><strong>Search</strong> looks in every text column; <strong>Add a filter</strong> compares one column: is, is not, contains, greater, empty… Click a column to sort by it.</li>
   <li><strong>Foreign keys are links.</strong> From an order to its customer, and from a customer to everything that points at them.</li>
   <li><strong>A row</strong> opens on a page of its own, with long texts, JSON and dates laid out; binary cells can be downloaded.</li>
-  <li><strong>Edit, duplicate, delete</strong>, one row or many. The form knows the type of each column: enums are lists, dates have a calendar, <code>NULL</code> is a choice and not an empty text. If somebody changed the row while you were editing it, Mario says so instead of writing over it.</li>
+  <li><strong>Double-click a value</strong> to change it where it is. <kbd>↵</kbd> or <kbd>Tab</kbd> keeps it, <kbd>Esc</kbd> leaves it as it was. Nothing is written yet: the changes wait, marked, until <em>Review and save</em> shows each one, before and after. They go in all together, or none.</li>
+  <li><strong>Edit, duplicate, delete</strong>: the pencil of a row opens all of it in a form, also what the grid has no room for: long texts, files, sets. The form knows the type of each column: enums are lists, dates have a calendar, <code>NULL</code> is a choice and not an empty text. If somebody changed the row while you were editing it, Mario says so instead of writing over it.</li>
 </ul>
+<p>Rows are changed by editors and managers. A table needs a primary key, or a unique index that is never <code>NULL</code>, to tell its rows apart: without one, add it in <em>Structure</em> or use SQL. Views and mirrors are only read.</p>
 
 <h2 id="import">CSV in, CSV out</h2>
 <p><strong>Export</strong> downloads what the filters show, as CSV, JSON or SQL — or <strong>without personal data</strong>. The whole database is an <code>.sql.gz</code> file from the <em>Export</em> menu of the <em>Data</em> tab. <strong>Import CSV</strong> reads a file up to 64 MB whose first line names the columns: all the rows go in, or none. Rows whose key is there already stop the import, or are changed: you choose.</p>

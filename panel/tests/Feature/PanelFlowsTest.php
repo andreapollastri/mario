@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Browser\RowKey;
 use App\MariaDb\Sessions;
 use App\Models\AuditLog;
 use App\Models\Backup;
@@ -207,7 +208,10 @@ class PanelFlowsTest extends TestCase
         $this->assertSame('mt_old on Old server', Database::query()->where('name', 'mt_copy')->sole()->mirror->sourceLabel());
 
         // Nobody writes in a mirror, admins included.
-        $this->get('/databases/mt_copy/tables/customers')->assertOk()->assertDontSee('New row');
+        $this->get('/databases/mt_copy/tables/customers')->assertOk()->assertDontSee('New row')->assertSee('this database is a mirror')->assertDontSee('data-grid-data', false);
+        $status = (string) $this->server->value('SELECT status FROM mt_copy.customers WHERE id = 1');
+        $this->assertGreaterThanOrEqual(400, $this->patchJson('/databases/mt_copy/tables/customers/rows', ['changes' => [['key' => RowKey::encode(['id' => '1']), 'cells' => [['column' => 'status', 'was' => $status, 'value' => 'blocked']]]]])->status());
+        $this->assertSame($status, (string) $this->server->value('SELECT status FROM mt_copy.customers WHERE id = 1'));
         $this->post('/databases/mt_copy/sql', ['sql' => 'DELETE FROM customers'])->assertOk()->assertSee('denied');
         $this->assertSame(3, (int) $this->server->value('SELECT COUNT(*) FROM mt_copy.customers'));
     }
@@ -234,6 +238,75 @@ class PanelFlowsTest extends TestCase
         $this->delete('/databases/mt_shop/tables/people', ['confirm' => 'nope'])->assertSessionHasErrors('confirm');
         $this->delete('/databases/mt_shop/tables/people', ['confirm' => 'people'])->assertSessionHasNoErrors();
         $this->assertSame(0, (int) $this->server->value("SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = 'mt_shop' AND TABLE_NAME = 'people'"));
+    }
+
+    public function test_values_change_in_the_grid(): void
+    {
+        $shop = $this->shop();
+        $this->server->run("INSERT INTO mt_shop.log VALUES (NOW(), 'Hello')");
+        $this->server->run("CREATE TABLE mt_shop.notes (id INT PRIMARY KEY, title VARCHAR(40) NOT NULL, body TEXT NULL, state ENUM('open','done') NOT NULL DEFAULT 'open', amount INT NULL, twice INT AS (amount * 2) VIRTUAL)");
+        $this->server->run("INSERT INTO mt_shop.notes (id, title, body, amount) VALUES (1, 'One', '', 1), (2, 'Two', NULL, 2), (3, 'Three', REPEAT('long ', 60), 3)");
+        $url = '/databases/mt_shop/tables/notes/rows';
+        $row = fn (int $id): array => $this->server->rows("SELECT title, body, state, amount FROM mt_shop.notes WHERE id = {$id}")[0];
+        $one = fn (string $column, ?string $was, ?string $value, int $id = 1): array => ['key' => RowKey::encode(['id' => (string) $id]), 'cells' => [['column' => $column, 'was' => $was, 'value' => $value]]];
+
+        $this->get('/databases/mt_shop/tables/notes')->assertOk()->assertSee('data-grid-data', false)->assertSee('Edit this row')->assertSee('Double-click a value');
+
+        // Many at once, each value as it was typed: spaces, an empty text and NULL are three things.
+        $first = $one('title', 'One', ' Uno ');
+        $first['cells'][] = ['column' => 'body', 'was' => '', 'value' => null];
+        $first['cells'][] = ['column' => 'state', 'was' => 'open', 'value' => 'done'];
+        $this->patchJson($url, ['changes' => [$first, $one('body', null, '', 2)]])->assertOk()->assertExactJson(['saved' => 2]);
+        $this->assertSame(['title' => ' Uno ', 'body' => null, 'state' => 'done', 'amount' => '1'], $row(1));
+        $this->assertSame('', $row(2)['body']);
+
+        // The audit log says which table, never which values.
+        $entry = AuditLog::query()->where('event', 'like', '%rows.change%')->sole();
+        $this->assertStringContainsString('notes', (string) json_encode($entry->toArray()));
+        $this->assertStringNotContainsString('Uno', (string) json_encode($entry->toArray()));
+
+        // One that cannot go in keeps the others out.
+        $good = $one('title', 'Two', 'Due', 2);
+        foreach ([
+            'somebody changed title in the meantime' => $one('title', 'One', 'Eins'),
+            'Incorrect integer value' => $one('amount', '1', 'many'),
+            'Data truncated' => $one('state', 'done', 'lost'),
+            'is not in the table any more' => $one('title', 'Nine', 'Nove', 9),
+            'too long to change from the grid' => $one('body', mb_substr(str_repeat('long ', 60), 0, 120), 'short', 3),
+            'worked out by the server' => $one('twice', '2', '5'),
+            'There is no column nope' => $one('nope', null, '5'),
+        ] as $message => $bad) {
+            $this->assertStringContainsString($message, (string) $this->patchJson($url, ['changes' => [$good, $bad]])->assertUnprocessable()->json('message'));
+            $this->assertSame('Two', $row(2)['title'], $message);
+        }
+        $this->patchJson($url, ['changes' => []])->assertUnprocessable();
+
+        // The form of the row keeps the spaces too, of a value nobody touched as well.
+        $form = (string) $this->get('/databases/mt_shop/tables/notes/edit?key='.RowKey::encode(['id' => '1']))->assertOk()->assertSee('Save this row?')->getContent();
+        preg_match('/name="version" value="([^"]+)"/', $form, $version);
+        $this->put($url, ['key' => RowKey::encode(['id' => '1']), 'version' => $version[1], 'v' => ['1', ' Uno ', '', 'done', '7']])->assertSessionHasNoErrors();
+        $this->assertSame([' Uno ', '7'], [$row(1)['title'], $row(1)['amount']]);
+
+        // Without a key there is nothing to tell the rows apart; a view is not a table.
+        $this->get('/databases/mt_shop/tables/log')->assertOk()->assertSee('no primary key')->assertDontSee('data-grid-data', false);
+        $this->patchJson('/databases/mt_shop/tables/log/rows', ['changes' => [$one('id', '1', '2')]])->assertUnprocessable();
+        $this->patchJson('/databases/mt_shop/tables/best_customers/rows', ['changes' => [$one('id', '1', '2')]])->assertUnprocessable();
+
+        // A table that cannot take changes back: one row at a time.
+        $this->server->run('CREATE TABLE mt_shop.old (id INT PRIMARY KEY, title VARCHAR(40)) ENGINE=MyISAM');
+        $this->server->run("INSERT INTO mt_shop.old VALUES (1, 'One'), (2, 'Two')");
+        $this->patchJson('/databases/mt_shop/tables/old/rows', ['changes' => [$one('title', 'One', 'Uno'), $one('title', 'Two', 'Due', 2)]])->assertUnprocessable()->assertSee('one row at a time');
+        $this->patchJson('/databases/mt_shop/tables/old/rows', ['changes' => [$one('title', 'One', 'Uno')]])->assertOk();
+        $this->assertSame(['Uno', 'Two'], $this->server->column('SELECT title FROM mt_shop.old ORDER BY id'));
+
+        // An editor changes them. Who only reads is told so, and refused.
+        $this->as(User::factory()->asUser([$shop->id => 'editor'])->create());
+        $this->patchJson($url, ['changes' => [$one('amount', '2', '20', 2)]])->assertOk();
+        $this->assertSame('20', $row(2)['amount']);
+        $this->as(User::factory()->asUser([$shop->id => 'viewer'])->create());
+        $this->get('/databases/mt_shop/tables/notes')->assertOk()->assertSee('your role in this database only reads it')->assertDontSee('data-grid-data', false);
+        $this->patchJson($url, ['changes' => [$good]])->assertForbidden();
+        $this->assertSame('Two', $row(2)['title']);
     }
 
     public function test_each_role_does_what_it_is_for(): void

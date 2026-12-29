@@ -215,6 +215,61 @@ class Rows
         return RowKey::encode($now);
     }
 
+    /**
+     * Change values in many rows, the way the grid sends them: each one with what the person was looking
+     * at. When one of them is something else by now, or is refused, none is written.
+     *
+     * @param  list<array{key: string, cells: list<array{column: string, was: ?string, value: ?string}>}>  $changes
+     */
+    public function change(string $table, array $changes): int
+    {
+        $columns = $this->writable($table);
+        $identity = $this->browser->schema()->identity($table);
+        // MyISAM and Aria take nothing back: "all or none" is true there for one row only.
+        $engine = (string) $this->browser->schema()->table($table)['engine'];
+        if (count($changes) > 1 && strcasecmp($engine, 'InnoDB') !== 0) {
+            throw ValidationException::withMessages(['row' => "{$table} is a {$engine} table, which cannot take a change back when the next one fails: save one row at a time. Nothing was saved."]);
+        }
+
+        $pdo = $this->browser->writer();
+        $pdo->beginTransaction();
+        $row = '';
+
+        try {
+            foreach ($changes as ['key' => $key, 'cells' => $cells]) {
+                [$where, $keyParams] = $this->byKey($identity, $key, $columns);
+                $row = $this->label(RowKey::decode($key, $identity));
+                array_walk($cells, fn (array $cell) => $this->known($columns, $cell['column']));
+                $touched = array_intersect_key($columns, array_flip(array_column($cells, 'column')));
+
+                $now = $this->run($pdo, 'SELECT '.$this->select($touched, $identity).' FROM '.Sql::id($table).$where.' LIMIT 1 FOR UPDATE', $keyParams)->fetch(PDO::FETCH_NUM);
+                if ($now === false) {
+                    throw ValidationException::withMessages(['row' => "{$row} is not in the table any more. Nothing was saved."]);
+                }
+                $now = $this->present($table, $touched, $identity, $now)['cells'];
+
+                $sets = $params = [];
+                foreach ($cells as ['column' => $column, 'was' => $was, 'value' => $value]) {
+                    if ($now[$column]['cut']) {
+                        throw ValidationException::withMessages(['row' => "{$row}: {$column} is too long to change from the grid. Open the row. Nothing was saved."]);
+                    }
+                    if ($now[$column]['value'] !== $was) {
+                        throw ValidationException::withMessages(['row' => "{$row}: somebody changed {$column} in the meantime. Reload the page to see it. Nothing was saved."]);
+                    }
+                    $sets[] = Sql::id($column).' = '.$this->mark($columns[$column], $value, $params);
+                }
+                $this->run($pdo, 'UPDATE '.Sql::id($table).' SET '.implode(', ', $sets).$where.' LIMIT 1', [...$params, ...$keyParams], $columns);
+            }
+            $pdo->commit();
+        } catch (EngineException $e) {
+            throw new EngineException("{$row}: ".rtrim($e->getMessage(), '.').'. Nothing was saved.', 0, $e);
+        } finally {
+            $pdo->inTransaction() && $pdo->rollBack();
+        }
+
+        return count($changes);
+    }
+
     /** @param  list<string>  $keys */
     public function delete(string $table, array $keys): int
     {
@@ -389,6 +444,12 @@ class Rows
         $values = RowKey::decode($key, $identity);
 
         return [' WHERE '.implode(' AND ', array_map(fn (string $column): string => Sql::id($column).' = '.(str_starts_with(strtolower($columns[$column]['type']), 'bit') ? 'CAST(? AS UNSIGNED)' : '?'), $identity)), array_values($values)];
+    }
+
+    /** What a row is called in a message: id 12. @param  array<string, string>  $key */
+    private function label(array $key): string
+    {
+        return implode(', ', array_map(fn (string|int $column, string $value): string => $column.' '.mb_strimwidth($value, 0, 40, '…'), array_keys($key), $key));
     }
 
     /** @param  list<string>  $identity */

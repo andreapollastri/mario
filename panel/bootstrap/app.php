@@ -26,6 +26,12 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->web(append: [AuditActions::class]);
         $middleware->api(append: [AuditActions::class]);
 
+        // The values of a row are written as they were typed: spaces at the ends are theirs, and an empty
+        // text is not NULL.
+        $rows = fn (Request $request): bool => $request->is('databases/*/tables/*/rows');
+        $middleware->trimStrings(except: [$rows]);
+        $middleware->convertEmptyStringsToNull(except: [$rows]);
+
         // admin: for admins only. database:<role>: the role a person needs in the database of the
         // route. token: the addresses, databases and abilities of an API token.
         $middleware->alias([

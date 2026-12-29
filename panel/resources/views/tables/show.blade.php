@@ -44,10 +44,20 @@
     <button type="button" class="btn btn-sm btn-ghost" data-add-filter>Add a filter</button>
     <button type="submit" class="btn btn-sm" @if ($query['filters'] === []) data-filter-apply hidden @endif>Apply</button>
     @if ($query['q'] !== null || $query['filters'] !== [])<a href="{{ $to(['q' => null, 'filter' => null]) }}" class="btn btn-sm btn-ghost">Clear</a>@endif
+    @if ($grid !== null)<span class="grid-hint"><span class="by-mouse">Double-click a value to change it</span><span class="by-touch">Tap a value, then its pencil, to change it</span></span>@endif
 </form>
 
 @if ($hidden !== [])
     <p class="grid-note">You see anonymized data. {{ implode(', ', array_slice($hidden, 0, 6)) }}{{ count($hidden) > 6 ? '…' : '' }} {{ count($hidden) === 1 ? 'does' : 'do' }} not hold the real values, and cannot be searched or sorted by.</p>
+@endif
+
+@if ($table['kind'] === 'table' && ! $browser->masked() && $page['rows'] !== [] && $grid === null)
+    <p class="grid-note">
+        @if ($database->isMirror()) These rows cannot be changed here: this database is a mirror, and only follows the one it copies.
+        @elseif (! $browser->writes()) These rows cannot be changed here: your role in this database only reads it.
+        @else These rows cannot be changed here: the table has no primary key, and no unique index that is never NULL, to tell them apart. @if ($browser->owns())<a href="{{ route('tables.structure', [$database, $table['name']]) }}">Add one</a>, or use @else Use @endif <a href="{{ route('sql.show', $database) }}">SQL</a>.
+        @endif
+    </p>
 @endif
 
 <section class="card card-flush grid-card">
@@ -57,7 +67,7 @@
     <form method="POST" action="{{ route('rows.destroy', [$database, $table['name']]) }}" data-select-form data-confirm="They are deleted for good, unless there is a backup." data-confirm-title="Delete the selected rows?" data-confirm-label="Delete" data-confirm-danger>
         @csrf @method('DELETE')<input type="hidden" name="back" value="1">
         <div class="table-wrap grid-wrap">
-        <table class="grid">
+        <table class="grid" @if ($grid !== null) data-grid @endif>
             <thead><tr>
                 @if ($selectable)<th class="col-check"><input type="checkbox" data-select-all aria-label="Select all"></th>@endif
                 @if ($page['identity'] !== [] && $page['rows'][0]['key'] !== null)<th class="col-open"><span class="sr-only">Open</span></th>@endif
@@ -76,15 +86,16 @@
             @foreach ($page['rows'] as $row)
                 <tr>
                     @if ($selectable)<td class="col-check"><input type="checkbox" name="keys[]" value="{{ $row['key'] }}" aria-label="Select this row"></td>@endif
-                    @if ($row['key'] !== null)<td class="col-open"><a href="{{ route('rows.show', [$database, $table['name'], 'key' => $row['key']]) }}" aria-label="Open this row" title="Open"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M8 7h9v9"/></svg></a></td>@endif
+                    @if ($row['key'] !== null)<td class="col-open"><a href="{{ route('rows.show', [$database, $table['name'], 'key' => $row['key']]) }}" aria-label="Open this row" title="Open"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M8 7h9v9"/></svg></a>@if ($grid !== null)<a href="{{ route('rows.edit', [$database, $table['name'], 'key' => $row['key']]) }}" aria-label="Edit this row" title="Edit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4"/></svg></a>@endif</td>@endif
                     @foreach ($row['cells'] as $name => $cell)
-                        <td @class(['col-num' => $columns[$name]['category'] === 'numeric' && ! isset($links[$name])])>@include('tables.partials.cell', ['link' => isset($links[$name]) && $cell['value'] !== null ? route('tables.show', [$database, $links[$name][0], 'filter' => [['c' => $links[$name][1], 'o' => 'eq', 'v' => $cell['value']]]]) : null])</td>
+                        <td @if ($grid !== null) data-cell="{{ $loop->index }}" @endif @class(['col-num' => $columns[$name]['category'] === 'numeric' && ! isset($links[$name])])>@include('tables.partials.cell', ['link' => isset($links[$name]) && $cell['value'] !== null ? route('tables.show', [$database, $links[$name][0], 'filter' => [['c' => $links[$name][1], 'o' => 'eq', 'v' => $cell['value']]]]) : null])</td>
                     @endforeach
                 </tr>
             @endforeach
             </tbody>
         </table>
         </div>
+        @if ($grid !== null)<div class="select-bar" data-change-bar hidden><span data-change-count></span><button type="button" class="btn btn-sm" data-change-drop>Discard</button><button type="button" class="btn btn-sm btn-primary" data-change-review>Review and save</button></div>@endif
         @if ($selectable)<div class="select-bar" data-select-bar hidden><span data-select-count></span><button type="submit" class="btn btn-sm btn-danger">Delete</button></div>@endif
     </form>
     <div class="pager">
@@ -98,6 +109,22 @@
     </div>
     @endif
 </section>
+
+@if ($grid !== null)
+<script type="application/json" data-grid-data>@json($grid)</script>
+<dialog id="changes" class="dialog-wide" aria-labelledby="changes-title">
+    <div class="dialog-body">
+        <h2 class="dialog-title" id="changes-title" data-change-title></h2>
+        <p>They go into <strong class="mono">{{ $table['name'] }}</strong> right away, all of them or none. What was there before is only in the backups.</p>
+        <div class="change-list"><table>
+            <thead><tr><th>Row</th><th>Column</th><th>Now</th><th>Becomes</th><th><span class="sr-only">Undo</span></th></tr></thead>
+            <tbody data-change-rows></tbody>
+        </table></div>
+        <p class="field-error" data-change-error role="alert" hidden></p>
+    </div>
+    <div class="dialog-actions"><button type="button" class="btn" data-dialog-close>Go on editing</button><button type="button" class="btn btn-primary" data-change-save></button></div>
+</dialog>
+@endif
 
 @if ($writes)
 <dialog id="import" aria-labelledby="import-title">

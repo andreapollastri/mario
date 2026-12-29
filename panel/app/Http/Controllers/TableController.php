@@ -36,10 +36,12 @@ class TableController extends Controller
     {
         $browser = Browser::for($request->user(), $database);
         $query = self::query($request);
+        $page = (new Rows($browser))->page($table, $query);
 
         return view('tables.show', $this->shared($browser) + [
             'table' => $browser->schema()->table($table),
-            'page' => (new Rows($browser))->page($table, $query),
+            'page' => $page,
+            'grid' => $browser->writes() && $browser->schema()->table($table)['kind'] === 'table' && $page['identity'] !== [] && $page['rows'] !== [] ? self::grid($database, $table, $page) : null,
             'query' => $query,
             'links' => $this->links($browser, $table),
             'hidden' => $browser->masked() ? array_values(array_filter(array_keys($browser->schema()->columns($table)), fn (string|int $column): bool => ! $browser->sees($table, (string) $column))) : [],
@@ -62,6 +64,38 @@ class TableController extends Controller
             'types' => Structure::TYPES,
             'edit' => $browser->owns() && is_string($request->query('column')) ? $schema->columns($table)[$request->query('column')] ?? null : null,
         ]);
+    }
+
+    /**
+     * What the page needs to change values in place: how each column is typed, and what each cell holds.
+     * A column without a kind, and a cell that is false, are changed on the page of their row.
+     *
+     * @param  array<string, mixed>  $page
+     * @return array<string, mixed>
+     */
+    private static function grid(Database $database, string $table, array $page): array
+    {
+        $kind = fn (array $column): ?string => match (true) {
+            $column['generated'] !== null, $column['category'] === 'binary' => null,
+            $column['category'] === 'boolean' => 'choice',
+            $column['options'] !== [] => str_starts_with(strtolower($column['type']), 'enum') ? 'choice' : null,
+            $column['category'] === 'json', $column['category'] === 'text' && ($column['length'] ?? 0) > 255 => 'long',
+            default => 'line',
+        };
+
+        return [
+            'url' => route('rows.change', [$database, $table]),
+            'key' => $page['identity'],
+            'columns' => array_values(array_map(fn (array $column): array => [
+                'name' => $column['name'], 'kind' => $kind($column), 'text' => in_array($column['category'], ['text', 'json'], true),
+                'nullable' => $column['nullable'], 'length' => $column['category'] === 'text' ? $column['length'] : null,
+                'options' => $column['category'] === 'boolean' ? ['1', '0'] : $column['options'], 'generated' => $column['generated'] !== null,
+            ], $page['columns'])),
+            'rows' => array_map(fn (array $row): array => [
+                'key' => $row['key'],
+                'cells' => array_values(array_map(fn (array $cell): string|false|null => $cell['cut'] ? false : $cell['value'], $row['cells'])),
+            ], $page['rows']),
+        ];
     }
 
     /** @return array{page: int, per: int, sort: ?string, dir: string, q: ?string, filters: list<array{c: string, o: string, v: ?string}>} */

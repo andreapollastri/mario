@@ -187,6 +187,7 @@ Route::middleware(['auth'])->group(function () {
             Route::get('/tables/{table}/edit', [RowController::class, 'edit'])->name('rows.edit');
             Route::post('/tables/{table}/rows', [RowController::class, 'store'])->name('rows.store');
             Route::put('/tables/{table}/rows', [RowController::class, 'update'])->name('rows.update');
+            Route::patch('/tables/{table}/rows', [RowController::class, 'change'])->name('rows.change');
             Route::delete('/tables/{table}/rows', [RowController::class, 'destroy'])->name('rows.destroy');
             Route::post('/tables/{table}/import', [RowController::class, 'import'])->name('rows.import');
         });
