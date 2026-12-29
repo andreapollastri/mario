@@ -2,7 +2,7 @@
 
 All notable changes to Mario. Versions follow the release tags; servers on the stable channel install them at night.
 
-## Unreleased
+## 1.0.1
 
 - Import a dump over a database from its page: a `.zip`, `.sql.gz` or `.sql` takes the place of what it holds, after you type its name. What was there is copied first, and goes back in by itself if the dump does not load.
 - *Upload a dump* and the API take `.zip` files too.
