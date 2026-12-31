@@ -2,6 +2,13 @@
 
 All notable changes to Mario. Versions follow the release tags; servers on the stable channel install them at night.
 
+## 1.1.1
+
+Documentation only: the panel and the scripts are the ones of 1.1.0.
+
+- Fixed: in the API docs, the example of a copy before a migration read the id of the task from the wrong field. It is `.task.id`.
+- What 1.1 changes on a server that was already there, which these notes did not say: the update installs the `supervisor` package, lets the panel start its workers through `sudo`, and runs one migration. Each worker takes about 40 MB of memory.
+
 ## 1.1.0
 
 ### What takes time

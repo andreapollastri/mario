@@ -5,8 +5,14 @@ return [
     'title' => 'What’s new',
     'description' => 'What is in Mario 1.1 and 1.0: a MariaDB server with a panel and an API, access by address, copies that are tried, mirrors, anonymization, a monitor that finds N+1 queries, and a server that tunes and updates itself.',
     'lead' => 'What came with each release. The full list is in <code>CHANGELOG.md</code>.',
-    'og' => ['title' => 'Mario {1.0}', 'kicker' => 'Docs · Start'],
+    'og' => ['title' => 'Mario {1.1}', 'kicker' => 'Docs · Start'],
     'body' => function () { ?>
+
+<h2 id="v1-1-1">1.1.1</h2>
+<div class="defs">
+  <dl><dt>Fixed: following a task from the API</dt><dd>The example of a copy before a migration read the id from the wrong field: it is <code>.task.id</code>. <a href="/docs/api/#tasks">Long work</a></dd></dl>
+  <dl><dt>What 1.1 changes on your server</dt><dd>The update installs the <code>supervisor</code> package, lets the panel start its workers through <code>sudo</code>, and runs one migration. Each worker takes about 40 MB of memory. <a href="/docs/how-it-works/#tasks">Work in the background</a></dd></dl>
+</div>
 
 <h2 id="v1-1-0">1.1.0</h2>
 <div class="defs">
