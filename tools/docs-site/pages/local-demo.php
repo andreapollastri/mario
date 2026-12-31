@@ -25,6 +25,7 @@ TXT, 'bash') ?>
   <li>A <strong>shop</strong> with customers, orders, products and payments, a <strong>crm</strong>, a <strong>blog</strong> and an <strong>analytics</strong> database, and mirrors — one of them without personal data.</li>
   <li>An application that uses the shop, and not too well: the N+1, the missing index and the injection of <em>Monitor</em> are real.</li>
   <li>Copies here and on an SFTP server, a month of charts, people with different roles.</li>
+  <li>The queue and its workers, kept by Supervisor as on a server: start a copy, close the page, find it in <em>Activity</em>.</li>
 </ul>
 <p>What belongs to a real server — updates, domains, tuning, the firewall — is pretended: the pages work, nothing is changed.</p>
 

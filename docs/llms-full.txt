@@ -201,13 +201,21 @@ env goes straight into an .env. The password is in this answer only. If the user
 
 Long work
 
-Copies, restores, mirrors, transfers and recordings answer 202 with a task. Ask GET /api/tasks/{id} how it is going, or let a webhook tell you.
+Copies, restores, mirrors, transfers and recordings answer 202 with a task: it waits in a queue, and a worker does it. Ask GET /api/tasks/{id} how it is going, or let a webhook tell you.
 
 A copy before a migration
 task=$(curl -s -X POST https://panel.example.com/api/databases/shop/backups \
- -H "Authorization: Bearer $MARIO_TOKEN" | jq -r .data.id)
+ -H "Authorization: Bearer $MARIO_TOKEN" | jq -r .task.id)
 
 curl -s https://panel.example.com/api/tasks/$task -H "Authorization: Bearer $MARIO_TOKEN" | jq .data.status
+
+FieldWhat it says
+statuspending, running, completed, failed or cancelled
+textThe same in a sentence: what it is doing, what it waits for, or how it went
+percentHow far it is, when that can be known
+attempt, run_afterWhat fails on a schedule is tried again: which attempt this is, and when it starts
+
+POST /api/tasks/{id}/cancel stops one, POST /api/tasks/{id}/retry tries again what failed. For a database too large to download on the spot, POST /api/databases/{name}/exports writes the file in the background; when the task is completed, it is at GET /api/tasks/{id}/download for a day.
 
 What is there
 
@@ -219,6 +227,7 @@ Mirrors/api/mirrorsMake, refresh, schedule, accept
 Data/api/databases/{name}/tables, …/query, …/export, …/exportsStructure, rows, SQL, exports on the spot or in the background, anonymization rules
 Monitor/api/databases/{name}/problems, …/slow-queries, …/recordings, /api/serverProblems, checkups, slow queries, recordings, who is connected, limits, metrics
 Transfers/api/transfers, /api/syncs, /api/connectionsImports, exports, the ones that repeat, other servers and storage
+Tasks/api/tasksWhat runs, what waits and how it went; stop, try again, download
 People/api/usersAccounts of the panel and their databases
 
 Errors
@@ -993,6 +1002,12 @@ ERROR 2002 (HY000): Can't connect to server on 'db.example.com' (110)
 
  What people browse, edit and type runs with an account limited to that database and to their role.
 
+ What takes time
+
+ panel, API, schedulea queueworkers
+
+ Copies, mirrors, imports and exports go on when you close the page. What fails on a schedule is tried again, and then you are told.
+
  Every night
 
  02:00 Ubuntu, MariaDB02:30 Mario03:00 copies05:20 checkup
@@ -1139,7 +1154,11 @@ Mario copies, checks, tunes and updates, and speaks up when something needs you.
 
  Its scope on each database, its limits, its password, and a lock.
 
+ One line for each database: protected or not, its last copy, the next one, what went wrong.
+
  In from an old server, out to another one, once or every night.
+
+ What runs now, what it waits for, how it went — and Try again on what failed.
 
  One role on each database, down to “sees invented data only”.
 
@@ -1160,7 +1179,7 @@ Mario copies, checks, tunes and updates, and speaks up when something needs you.
 
  An OpenAPI spec at /api/openapi.yaml, and a page to try it at /api/docs
 
- Long work is a task you can follow, or a signed webhook
+ Long work waits in a queue: follow its task, or get a signed webhook
 
  The API
 
@@ -1433,6 +1452,8 @@ What is in it
 
  Copies here and on an SFTP server, a month of charts, people with different roles.
 
+ The queue and its workers, kept by Supervisor as on a server: start a copy, close the page, find it in Activity.
+
 What belongs to a real server — updates, domains, tuning, the firewall — is pretended: the pages work, nothing is changed.
 
 Connect to it
@@ -1570,7 +1591,7 @@ What Mario tells you and where: the bell of the panel, email, signed webhooks, S
 Events
 
 GroupWhat
-ErrorsA backup failed, did not pass its restore test, or did not reach S3 or SFTP · a mirror could not be refreshed · a restore, a duplicate or a transfer failed · an update failed · MariaDB does not answer, or was restarted
+ErrorsA backup failed, did not pass its restore test, or did not reach S3 or SFTP · a mirror could not be refreshed · a restore, a duplicate or a transfer failed · an update failed · no worker is there, so backups and transfers wait · MariaDB does not answer, or was restarted
 PerformanceMany slow queries · a query running for too long, stopped by its limit, or waiting for a lock · deadlocks · a problem found: N+1, a missing index, a counter near its end · processor, memory or swap at their limit
 Space and limitsThe disk almost full · a database near its size limit, or over it · connections near their limit
 Backups and transfersA backup finished · a restore, a duplicate or a transfer finished
@@ -1638,7 +1659,7 @@ How Mario tunes MariaDB by itself: buffer pool, connections, redo log and disk s
 
 What it sets
 
-The system, PHP and Caddy get their part of the memory first, then the connections; what is left is the buffer pool, where MariaDB keeps the data it uses. Some examples:
+The system, PHP, its workers and Caddy get their part of the memory first, then the connections; what is left is the buffer pool, where MariaDB keeps the data it uses. Some examples:
 
 ServerBuffer poolConnectionsRedo logSwap to begin with
 1 GB, 1 processor, SSD400 MB6096 MB1.75 GB
@@ -1827,6 +1848,7 @@ Copies/var/lib/mario/backups
 The command linesudo mario help
 Settings/etc/mario, /etc/mysql/mariadb.conf.d/80-mario.cnf and 90-mario-tuning.cnf
 What runs by itself/etc/cron.d/mario and mario-tune.timer
+The workers, for what takes time/etc/supervisor/conf.d/mario.conf; sudo mario workers says how they are
 
 How they fit together: How it works.
 
@@ -2014,7 +2036,7 @@ ChannelWhat it follows
 stableThe newest release
 betaThe head of main: sooner, and less tried
 
-An update never goes backwards. In order: the new build is fetched and checked; the panel’s own data is copied to /var/backups/mario (the newest five are kept); the panel goes in maintenance for a few seconds; the install steps run; MariaDB and the panel are asked whether they answer. If anything fails, the previous build and its data come back, and you are told. Applications do not notice: MariaDB is not restarted.
+An update never goes backwards. In order: the new build is fetched and checked; the panel’s own data is copied to /var/backups/mario (the newest five are kept); the panel goes in maintenance for a few seconds; the install steps run; MariaDB and the panel are asked whether they answer; each worker finishes its task and starts again with the new version. If anything fails, the previous build and its data come back, and you are told. Applications do not notice: MariaDB is not restarted.
 
 MariaDB
 

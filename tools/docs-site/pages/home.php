@@ -119,6 +119,9 @@ return [
           <div class="flow-label">You</div>
           <div class="flow-row"><code>browser, API</code><span class="flow-step"><span class="flow-arrow" aria-hidden="true"></span><code>Caddy :443</code></span><span class="flow-step"><span class="flow-arrow" aria-hidden="true"></span><code class="cmd-primary">the panel</code></span><span class="flow-step"><span class="flow-arrow" aria-hidden="true"></span><code>MariaDB</code></span></div>
           <p class="flow-note">What people browse, edit and type runs with an account limited to that database and to their role.</p>
+          <div class="flow-label">What takes time</div>
+          <div class="flow-row"><code>panel, API, schedule</code><span class="flow-step"><span class="flow-arrow" aria-hidden="true"></span><code>a queue</code></span><span class="flow-step"><span class="flow-arrow" aria-hidden="true"></span><code class="cmd-primary">workers</code></span></div>
+          <p class="flow-note">Copies, mirrors, imports and exports go on when you close the page. What fails on a schedule is tried again, and then you are told.</p>
           <div class="flow-label">Every night</div>
           <div class="flow-row"><code>02:00 Ubuntu, MariaDB</code><span class="flow-step"><span class="flow-arrow" aria-hidden="true"></span><code>02:30 Mario</code></span><span class="flow-step"><span class="flow-arrow" aria-hidden="true"></span><code class="cmd-primary">03:00 copies</code></span><span class="flow-step"><span class="flow-arrow" aria-hidden="true"></span><code>05:20 checkup</code></span></div>
         </div>
@@ -305,7 +308,9 @@ return [
         ['structure', 'Structure', 'Columns, indexes and foreign keys, in both directions, to read and to change.'],
         ['sql', 'SQL', 'One statement or many, with plans and saved queries.'],
         ['db-user', 'A database user', 'Its scope on each database, its limits, its password, and a lock.'],
+        ['backups-overview', 'Backups', 'One line for each database: protected or not, its last copy, the next one, what went wrong.'],
         ['transfers', 'Transfers', 'In from an old server, out to another one, once or every night.'],
+        ['tasks', 'Activity', 'What runs now, what it waits for, how it went — and Try again on what failed.'],
         ['users', 'People', 'One role on each database, down to “sees invented data only”.'],
         ['palette', 'Jump to…', '⌘K, Ctrl K or / — any page or database by typing its name.'],
         ['dashboard-dark', 'Dark', 'The panel follows the system, or the switch in the bar.'],
@@ -335,7 +340,7 @@ return [
           <li>Tokens limited by address, database, rate and date</li>
           <li>The answer has an <code>env</code> ready for the application</li>
           <li>An OpenAPI spec at <code>/api/openapi.yaml</code>, and a page to try it at <code>/api/docs</code></li>
-          <li>Long work is a task you can follow, or a signed webhook</li>
+          <li>Long work waits in a queue: follow its task, or get a signed webhook</li>
         </ul>
         <a class="more" href="/docs/api/">The API <?= icon('arrow') ?></a>
       </div>

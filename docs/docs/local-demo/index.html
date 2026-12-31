@@ -32,7 +32,7 @@
 <link rel="alternate" type="text/plain" href="/llms.txt" title="llms.txt">
 <link rel="sitemap" type="application/xml" href="/sitemap.xml">
 <link rel="preload" href="/assets/fonts/Geist.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/assets/site.css?v=b4ae6b4dfd">
+<link rel="stylesheet" href="/assets/site.css?v=a627e72786">
 <script>(function(){try{var t=localStorage.getItem('mario-theme');}catch(e){}document.documentElement.dataset.theme=t||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');})();</script>
 <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://mario.web.ap.it/#website","url":"https://mario.web.ap.it/","name":"Mario","description":"Your own MariaDB server: one command to install, a clean panel and an API to run it.","inLanguage":"en","publisher":{"@id":"https://web.ap.it/#andrea"}},{"@type":"Person","@id":"https://web.ap.it/#andrea","name":"Andrea Pollastri","url":"https://web.ap.it","sameAs":["https://github.com/andreapollastri"]},{"@type":"TechArticle","headline":"Try it on your laptop","description":"Run the whole Mario panel on your computer with Docker: MariaDB, sample databases with their traffic, copies on an SFTP server, problems to find, in one container.","url":"https://mario.web.ap.it/docs/local-demo/","image":"https://mario.web.ap.it/og/local-demo.png","inLanguage":"en","dateModified":"2026-12-31","author":{"@id":"https://web.ap.it/#andrea"},"isPartOf":{"@id":"https://mario.web.ap.it/#website"},"about":{"@type":"SoftwareApplication","name":"Mario"}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Mario","item":"https://mario.web.ap.it/"},{"@type":"ListItem","position":2,"name":"Docs","item":"https://mario.web.ap.it/docs/"},{"@type":"ListItem","position":3,"name":"Try it on your laptop","item":"https://mario.web.ap.it/docs/local-demo/"}]}]}</script></head>
 <body class="layout-docs">
@@ -83,6 +83,7 @@ demo/up.sh</code></pre></div><p>You need Docker and nothing else. The first time
   <li>A <strong>shop</strong> with customers, orders, products and payments, a <strong>crm</strong>, a <strong>blog</strong> and an <strong>analytics</strong> database, and mirrors — one of them without personal data.</li>
   <li>An application that uses the shop, and not too well: the N+1, the missing index and the injection of <em>Monitor</em> are real.</li>
   <li>Copies here and on an SFTP server, a month of charts, people with different roles.</li>
+  <li>The queue and its workers, kept by Supervisor as on a server: start a copy, close the page, find it in <em>Activity</em>.</li>
 </ul>
 <p>What belongs to a real server — updates, domains, tuning, the firewall — is pretended: the pages work, nothing is changed.</p>
 <h2 id="connect">Connect to it<a class="anchor" href="#connect" aria-label="Link to this section">#</a></h2>

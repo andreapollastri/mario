@@ -34,6 +34,7 @@ TXT, 'A Mario server') ?>
 
 <h2 id="tasks">Work in the background</h2>
 <p>Copies, restores, mirrors, imports, exports, duplicates and recordings are <strong>tasks</strong>. A click, the API or the schedule puts a task in a queue, and a worker takes it from there. The page never does the work: close it, and the task goes on.</p>
+<?= shot('tasks', 'The Activity page: what runs now, what waits and why, and how the latest tasks went') ?>
 <?= table(['Activity says', 'What it means'], [
     ['<strong>Waiting</strong>', 'It says what for: a free worker, another task on the same database, or the time of the next attempt'],
     ['<strong>Running</strong>', 'Which step it is at, and how much it has done. You can stop it: what was half done is thrown away'],
@@ -47,6 +48,7 @@ TXT, 'A Mario server') ?>
   <li><strong>If the server restarts</strong> in the middle of a task, the task says so within seconds, its half file is removed, and the next one starts. After an update of Mario, each worker finishes its task and starts again with the new version.</li>
   <li><strong>Recordings and checkups have a worker of their own</strong>, so they never wait for a long copy.</li>
 </ul>
+<?= shot('workers', 'Settings, Background work: the workers and what each one does, and how many tasks run at the same time') ?>
 <p>The queue is a table in the panel’s own database: there is no Redis to look after. On the server, <a href="/docs/cli/#workers"><code>sudo mario workers</code></a> says how they are.</p>
 
 <h2 id="nights">What happens at night</h2>

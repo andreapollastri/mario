@@ -58,13 +58,20 @@ TXT, 'json') ?>
 <p><code>env</code> goes straight into an <code>.env</code>. The password is in this answer only. If the user cannot be made, no database is left behind.</p>
 
 <h2 id="tasks">Long work</h2>
-<p>Copies, restores, mirrors, transfers and recordings answer <code>202</code> with a <strong>task</strong>. Ask <code>GET /api/tasks/{id}</code> how it is going, or let a <a href="/docs/notifications/#webhook">webhook</a> tell you.</p>
+<p>Copies, restores, mirrors, transfers and recordings answer <code>202</code> with a <strong>task</strong>: it waits in a queue, and a <a href="/docs/how-it-works/#tasks">worker</a> does it. Ask <code>GET /api/tasks/{id}</code> how it is going, or let a <a href="/docs/notifications/#webhook">webhook</a> tell you.</p>
 <?= code(<<<'TXT'
 task=$(curl -s -X POST https://panel.example.com/api/databases/shop/backups \
-  -H "Authorization: Bearer $MARIO_TOKEN" | jq -r .data.id)
+  -H "Authorization: Bearer $MARIO_TOKEN" | jq -r .task.id)
 
 curl -s https://panel.example.com/api/tasks/$task -H "Authorization: Bearer $MARIO_TOKEN" | jq .data.status
 TXT, 'bash', 'A copy before a migration') ?>
+<?= table(['Field', 'What it says'], [
+    ['<code>status</code>', '<code>pending</code>, <code>running</code>, <code>completed</code>, <code>failed</code> or <code>cancelled</code>'],
+    ['<code>text</code>', 'The same in a sentence: what it is doing, what it waits for, or how it went'],
+    ['<code>percent</code>', 'How far it is, when that can be known'],
+    ['<code>attempt</code>, <code>run_after</code>', 'What fails on a schedule is tried again: which attempt this is, and when it starts'],
+]) ?>
+<p><code>POST /api/tasks/{id}/cancel</code> stops one, <code>POST /api/tasks/{id}/retry</code> tries again what failed. For a database too large to download on the spot, <code>POST /api/databases/{name}/exports</code> writes the file in the background; when the task is <code>completed</code>, it is at <code>GET /api/tasks/{id}/download</code> for a day.</p>
 
 <h2 id="endpoints">What is there</h2>
 <?= table(['Group', 'Under', 'What'], [
@@ -75,6 +82,7 @@ TXT, 'bash', 'A copy before a migration') ?>
     ['Data', '<code>/api/databases/{name}/tables</code>, <code>…/query</code>, <code>…/export</code>, <code>…/exports</code>', 'Structure, rows, SQL, exports on the spot or in the background, anonymization rules'],
     ['Monitor', '<code>/api/databases/{name}/problems</code>, <code>…/slow-queries</code>, <code>…/recordings</code>, <code>/api/server</code>', 'Problems, checkups, slow queries, recordings, who is connected, limits, metrics'],
     ['Transfers', '<code>/api/transfers</code>, <code>/api/syncs</code>, <code>/api/connections</code>', 'Imports, exports, the ones that repeat, other servers and storage'],
+    ['Tasks', '<code>/api/tasks</code>', 'What runs, what waits and how it went; stop, try again, download'],
     ['People', '<code>/api/users</code>', 'Accounts of the panel and their databases'],
 ]) ?>
 

@@ -49,6 +49,7 @@ curl -fsSL https://raw.githubusercontent.com/andreapollastri/mario/main/scripts/
 | **Backups** | Rules with their own retention, copies to **S3** and **SFTP**, encrypted if you want. **Each copy is restored into an empty database to prove it works.** Restore everything, some tables, or into a new database; download `.sql.gz`, upload it or a `.zip`, or import it over the database |
 | **Mirrors** | Read-only copies that refresh themselves, with a history, of databases here or on other servers. They freeze when the source loses its rows |
 | **Transfers** | Import from and export to other MariaDB and MySQL servers, once or on repeat |
+| **Work in the background** | What takes time is a Laravel job in a queue, done by workers that Supervisor keeps running: no page to keep open. *Activity* says what runs, what it waits for and how it went, with *Try again* on what failed |
 | **Anonymization** | What each column becomes in the copies that leave production: invented names, emails, documents, by country; the same value always becomes the same one, so relations still hold |
 | **Data browser** | Rows with filters, an editor that knows the types, CSV in and out, structure, ER diagram, SQL console with plans and saved queries |
 | **Monitor** | Slow queries by shape with their plan and the index to add, live queries and locks, a month of charts, refused sign-ins, the error log |
