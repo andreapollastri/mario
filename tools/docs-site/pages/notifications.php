@@ -10,7 +10,7 @@ return [
 
 <h2 id="events">Events</h2>
 <?= table(['Group', 'What'], [
-    ['Errors', 'A backup failed, did not pass its restore test, or did not reach S3 or SFTP · a mirror could not be refreshed · a restore, a duplicate or a transfer failed · an update failed · MariaDB does not answer, or was restarted'],
+    ['Errors', 'A backup failed, did not pass its restore test, or did not reach S3 or SFTP · a mirror could not be refreshed · a restore, a duplicate or a transfer failed · an update failed · no <a href="/docs/how-it-works/#tasks">worker</a> is there, so backups and transfers wait · MariaDB does not answer, or was restarted'],
     ['Performance', 'Many slow queries · a query running for too long, stopped by its limit, or waiting for a lock · deadlocks · a <a href="/docs/problems/">problem</a> found: N+1, a missing index, a counter near its end · processor, memory or swap at their limit'],
     ['Space and limits', 'The disk almost full · a database near its size limit, or over it · connections near their limit'],
     ['Backups and transfers', 'A backup finished · a restore, a duplicate or a transfer finished'],

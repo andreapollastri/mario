@@ -19,7 +19,7 @@ TXT, 'bash') ?>
     ['<strong>stable</strong>', 'The newest release'],
     ['<strong>beta</strong>', 'The head of <code>main</code>: sooner, and less tried'],
 ]) ?>
-<p>An update never goes backwards. In order: the new build is fetched and checked; the panel’s own data is copied to <code>/var/backups/mario</code> (the newest five are kept); the panel goes in maintenance for a few seconds; the install steps run; MariaDB and the panel are asked whether they answer. <strong>If anything fails, the previous build and its data come back</strong>, and you are told. Applications do not notice: MariaDB is not restarted.</p>
+<p>An update never goes backwards. In order: the new build is fetched and checked; the panel’s own data is copied to <code>/var/backups/mario</code> (the newest five are kept); the panel goes in maintenance for a few seconds; the install steps run; MariaDB and the panel are asked whether they answer; each <a href="/docs/how-it-works/#tasks">worker</a> finishes its task and starts again with the new version. <strong>If anything fails, the previous build and its data come back</strong>, and you are told. Applications do not notice: MariaDB is not restarted.</p>
 
 <h2 id="mariadb">MariaDB</h2>
 <p>MariaDB comes from Ubuntu’s archive and stays on its long-term release: 11.8.6 becomes 11.8.8, never another series. It is updated with the server every night, or alone, from the same page or with:</p>

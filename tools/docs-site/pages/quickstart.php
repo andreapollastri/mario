@@ -54,6 +54,7 @@ TXT, 'bash') ?>
     ['The command line', '<code>sudo mario help</code>'],
     ['Settings', '<code>/etc/mario</code>, <code>/etc/mysql/mariadb.conf.d/80-mario.cnf</code> and <code>90-mario-tuning.cnf</code>'],
     ['What runs by itself', '<code>/etc/cron.d/mario</code> and <code>mario-tune.timer</code>'],
+    ['The <a href="/docs/how-it-works/#tasks">workers</a>, for what takes time', '<code>/etc/supervisor/conf.d/mario.conf</code>; <code>sudo mario workers</code> says how they are'],
 ]) ?>
 <p>How they fit together: <a href="/docs/how-it-works/">How it works</a>.</p>
 

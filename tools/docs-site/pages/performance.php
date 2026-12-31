@@ -12,7 +12,7 @@ return [
 <?= shot('performance', 'Monitor, Performance: memory, processors and disk of the server, what is set from them, the swap, and the choices') ?>
 
 <h2 id="what">What it sets</h2>
-<p>The system, PHP and Caddy get their part of the memory first, then the connections; what is left is the <strong>buffer pool</strong>, where MariaDB keeps the data it uses. Some examples:</p>
+<p>The system, PHP, its workers and Caddy get their part of the memory first, then the connections; what is left is the <strong>buffer pool</strong>, where MariaDB keeps the data it uses. Some examples:</p>
 <?= table(['Server', 'Buffer pool', 'Connections', 'Redo log', 'Swap to begin with'], [
     ['1 GB, 1 processor, SSD', '400 MB', '60', '96 MB', '1.75 GB'],
     ['2 GB, 2 processors, SSD', '1 GB', '110', '256 MB', '2 GB'],
