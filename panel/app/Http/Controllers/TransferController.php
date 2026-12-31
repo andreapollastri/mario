@@ -23,9 +23,16 @@ class TransferController extends Controller
     {
         return view('transfers.index', [
             'syncs' => Sync::query()->with(['database', 'remote', 'tasks' => fn ($query) => $query->latest('id')->limit(1)])->latest('id')->get(),
-            'tasks' => Task::query()->with('user')->whereIn('kind', ['import', 'export'])->latest('id')->limit(30)->get(),
+            'tasks' => Task::query()->with('user')->whereIn('kind', ['import', 'export'])->whereNotNull('finished_at')->latest('id')->limit(15)->get(),
             'servers' => Mirrors::servers(),
+            'running' => Task::query()->with('database')->active()->whereIn('kind', ['import', 'export'])->orderBy('id')->get(),
         ]);
+    }
+
+    /** The servers to copy from and to. */
+    public function servers(): View
+    {
+        return view('transfers.servers', ['servers' => Connection::query()->servers()->withCount(['mirrors', 'syncs'])->orderBy('name')->get()]);
     }
 
     public function create(Request $request, RemoteServers $servers): View|RedirectResponse

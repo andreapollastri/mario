@@ -288,11 +288,8 @@ class CopiesTest extends TestCase
 
     public function test_a_task_runs_once_and_can_be_cancelled(): void
     {
-        config(['mario.tasks.inline' => false, 'mario.tasks.concurrency' => 0]);
         $shop = $this->shop();
         $task = Task::query()->create(['kind' => 'backup', 'database_id' => $shop->id, 'database_name' => 'mt_shop', 'input' => ['kind' => 'manual'], 'status' => Task::PENDING]);
-        $task->forceFill(['launched_at' => now()])->save();
-
         $task->forceFill(['cancel_requested_at' => now()])->save();
         app(Runner::class)->run($task);
         $this->assertSame(Task::CANCELLED, $task->refresh()->status);

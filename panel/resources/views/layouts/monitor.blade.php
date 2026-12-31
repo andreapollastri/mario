@@ -16,10 +16,14 @@
     <a href="{{ route('monitor.problems') }}" @class(['subtab', 'is-active' => $section === 'problems'])>Problems @if ($openProblems > 0)<span class="count">{{ $openProblems }}</span>@endif</a>
     <a href="{{ route('monitor.slow') }}" @class(['subtab', 'is-active' => $section === 'slow'])>Slow queries</a>
     <a href="{{ route('monitor.live') }}" @class(['subtab', 'is-active' => $section === 'live'])>Live</a>
-    <a href="{{ route('monitor.sign-ins') }}" @class(['subtab', 'is-active' => $section === 'sign-ins'])>Refused sign-ins</a>
-    <a href="{{ route('monitor.log') }}" @class(['subtab', 'is-active' => $section === 'log'])>Error log</a>
-    <a href="{{ route('monitor.performance') }}" @class(['subtab', 'is-active' => $section === 'performance'])>Performance</a>
-    <a href="{{ route('monitor.settings') }}" @class(['subtab', 'is-active' => $section === 'settings'])>Limits and alerts</a>
+    <a href="{{ route('monitor.log') }}" @class(['subtab', 'is-active' => in_array($section, ['log', 'sign-ins'], true)])>Logs</a>
+    <a href="{{ route('monitor.performance') }}" @class(['subtab', 'is-active' => in_array($section, ['performance', 'settings'], true)])>Settings</a>
 </nav>
+{{-- Two pages that go together share a tab. --}}
+@foreach ([['log' => ['monitor.log', 'Errors of MariaDB'], 'sign-ins' => ['monitor.sign-ins', 'Refused sign-ins']], ['performance' => ['monitor.performance', 'Performance'], 'settings' => ['monitor.settings', 'Limits and alerts']]] as $pair)
+    @if (isset($pair[$section]))
+        <div class="toolbar"><nav class="mini-tabs" aria-label="In this tab">@foreach ($pair as $key => [$to, $label])<a href="{{ route($to) }}" @class(['is-active' => $key === $section]) @if ($key === $section) aria-current="page" @endif>{{ $label }}</a>@endforeach</nav></div>
+    @endif
+@endforeach
 @yield('monitor')
 @endsection

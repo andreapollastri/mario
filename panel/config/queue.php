@@ -40,7 +40,9 @@ return [
             'connection' => env('DB_QUEUE_CONNECTION'),
             'table' => env('DB_QUEUE_TABLE', 'jobs'),
             'queue' => env('DB_QUEUE', 'default'),
-            'retry_after' => (int) env('DB_QUEUE_RETRY_AFTER', 90),
+            // A copy can take a day: no other worker may take its job meanwhile. Tasks whose worker
+            // went away are found in seconds, by App\Tasks\Reaper.
+            'retry_after' => (int) env('DB_QUEUE_RETRY_AFTER', 7 * 86400),
             'after_commit' => false,
         ],
 

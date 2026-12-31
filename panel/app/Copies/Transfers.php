@@ -59,6 +59,7 @@ class Transfers
             'direction' => $data['direction'],
             'remote_database' => $data['remote_database'],
             'anonymize' => $input['anonymize'],
+            'tables_only' => $input['tables_only'],
             'interval_minutes' => $minutes,
             'enabled' => true,
             'next_run_at' => now()->addMinutes($minutes),
@@ -70,23 +71,35 @@ class Transfers
 
     public function run(Sync $sync, Request $request): Task
     {
-        if ($sync->database === null || $sync->remote === null) {
-            throw ValidationException::withMessages(['sync' => 'Its database or its connection was deleted.']);
-        }
-
-        return $this->tasks->transfer($sync->direction, $sync->database, $sync->remote, ['remote_database' => $sync->remote_database, 'anonymize' => $sync->anonymize], $request->user(), $sync);
+        return $this->tasks->sync($sync, $request->user());
     }
 
     public function update(Sync $sync, Request $request): Sync
     {
-        $request->validate(['enabled' => ['nullable', 'boolean']]);
+        $request->validate([
+            'enabled' => ['nullable', 'boolean'],
+            'remote_database' => ['sometimes', 'required', 'string', 'max:64', 'not_regex:/[\x00-\x1f\/\\\\]/'],
+            'anonymize' => ['nullable', 'boolean'],
+            'tables_only' => ['nullable', 'boolean'],
+        ]);
+        if ($sync->direction === 'import' && $request->boolean('anonymize')) {
+            throw ValidationException::withMessages(['anonymize' => 'Personal data is replaced on the way out. For a clean copy of another server, make an anonymized mirror of it.']);
+        }
+
         $changes = $request->has('enabled') ? ['enabled' => $request->boolean('enabled')] : [];
+        $changes += $request->has('remote_database') ? ['remote_database' => $request->string('remote_database')->value()] : [];
+        // A box that is not ticked is not sent: the form says it has them.
+        foreach (['anonymize', 'tables_only'] as $option) {
+            $changes += $request->has($option) || $request->boolean('options') ? [$option => $request->boolean($option)] : [];
+        }
         if ($request->hasAny(['interval', 'interval_minutes'])) {
             $changes['interval_minutes'] = self::interval($request);
         }
         $sync->fill($changes);
         if ($sync->isDirty()) {
-            $sync->next_run_at = now()->addMinutes($sync->interval_minutes);
+            if ($sync->isDirty(['interval_minutes', 'enabled']) || $request->boolean('options')) {
+                $sync->next_run_at = now()->addMinutes($sync->interval_minutes);
+            }
             $sync->save();
         }
 
@@ -106,6 +119,7 @@ class Transfers
             'connection' => $sync->remote?->name,
             'remote_database' => $sync->remote_database,
             'anonymize' => $sync->anonymize,
+            'tables_only' => $sync->tables_only,
             'interval_minutes' => $sync->interval_minutes,
             'enabled' => $sync->enabled,
             'next_run_at' => $sync->enabled ? $sync->next_run_at?->toIso8601String() : null,

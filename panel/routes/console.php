@@ -5,14 +5,14 @@ use Illuminate\Support\Facades\Schedule;
 
 // Run by `php artisan schedule:run`, which /etc/cron.d/mario-panel calls every minute.
 
-// Backups, mirrors and repeated transfers that are due; expired copies; tasks waiting for a place.
+// Backups, mirrors and recurring transfers that are due, expired copies: tasks for the workers.
 Schedule::command('mario:tasks')->everyMinute()->withoutOverlapping(10);
 
 // Slow queries, limits, refused sign-ins, recordings that are due, what to notify.
 Schedule::command('mario:monitor')->everyMinute()->withoutOverlapping(5)->runInBackground();
 
-// Structure, copies and access of every database.
-Schedule::command('mario:checkup')->dailyAt('05:20')->runInBackground();
+// Structure, copies and access of every database: a task for the workers.
+Schedule::command('mario:checkup --queue')->dailyAt('05:20');
 
 // The usage charts: size, rows read and changed, connections; hourly rows, 30 days kept.
 Schedule::command('mario:metrics')->everyFiveMinutes()->withoutOverlapping(10);

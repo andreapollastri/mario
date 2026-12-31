@@ -13,6 +13,7 @@ use App\Models\Database;
 use App\Models\User;
 use App\Tasks\Progress;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 use Throwable;
 
 /**
@@ -191,39 +192,58 @@ class Backups
     }
 
     /**
-     * Remove what expired, here and at the destinations. The copies of a frozen mirror stay until
+     * What is past its time, here or at its destination. The copies of a frozen mirror stay until
      * somebody has looked at it; the last good copy of a schedule always stays.
+     *
+     * @return Collection<int, Backup>
      */
-    public function expire(): void
+    public function expired(): Collection
     {
         $frozen = Database::query()->whereHas('mirror', fn ($query) => $query->whereNotNull('frozen_at'))->pluck('id')->all();
 
-        $expired = Backup::query()->where('pinned', false)
+        return Backup::query()->where('pinned', false)
             ->where(fn ($query) => $query->whereNull('database_id')->orWhereNotIn('database_id', $frozen))
             ->where(fn ($query) => $query
                 ->where(fn ($local) => $local->whereNotNull('path')->where('expires_at', '<', now()))
                 ->orWhere(fn ($remote) => $remote->whereNotNull('remote_path')->where('remote_expires_at', '<', now())))
-            ->get();
+            ->get()->reject($this->isLast(...))->values();
+    }
 
-        foreach ($expired as $backup) {
-            if ($this->isLast($backup)) {
-                continue;
-            }
+    /**
+     * Remove what expired, here and at the destinations.
+     *
+     * @return array{copies: int, bytes: int, failed: int} bytes: the room made on this server
+     */
+    public function expire(): array
+    {
+        $done = ['copies' => 0, 'bytes' => 0, 'failed' => 0];
+
+        foreach ($this->expired() as $backup) {
             try {
                 if ($backup->remote_path !== null && $backup->remote_expires_at?->isPast()) {
                     $this->deleteRemote($backup);
                 }
                 if ($backup->path !== null && $backup->expires_at?->isPast()) {
                     $this->dropLocal($backup);
+                    $done['bytes'] += $backup->size;
                 }
                 if ($backup->path === null && $backup->remote_path === null) {
                     $backup->delete();
                 }
+                $done['copies']++;
             } catch (Throwable $e) {
                 $backup->forceFill(['remote_error' => mb_strimwidth($e->getMessage(), 0, 480, '…')])->save();
+                $done['failed']++;
             }
         }
+        $this->sweep();
 
+        return $done;
+    }
+
+    /** Files only a task that is over needed. */
+    public function sweep(): void
+    {
         $this->store->sweep();
     }
 

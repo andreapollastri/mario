@@ -5,6 +5,7 @@ namespace App\Browser;
 use App\MariaDb\EngineException;
 use App\MariaDb\Server;
 use App\MariaDb\Sql;
+use App\Tasks\Cancelled;
 use Illuminate\Validation\ValidationException;
 use PDOException;
 
@@ -17,8 +18,11 @@ class CsvImport
 
     public function __construct(private readonly Browser $browser) {}
 
-    /** @param  string  $mode  insert | update (rows with the same key are changed) */
-    public function run(string $table, string $path, string $mode = 'insert', bool $emptyIsNull = true): int
+    /**
+     * @param  string  $mode  insert | update (rows with the same key are changed)
+     * @param  (callable(int $bytes): void)|null  $progress
+     */
+    public function run(string $table, string $path, string $mode = 'insert', bool $emptyIsNull = true, ?callable $progress = null): int
     {
         abort_unless($this->browser->schema()->table($table)['kind'] === 'table', 422, 'Rows go in tables only.');
         $columns = $this->browser->schema()->columns($table);
@@ -71,8 +75,15 @@ class CsvImport
                     throw new EngineException('More than '.number_format(self::MAX_ROWS).' rows: split the file.');
                 }
                 $statement->execute($values);
+                if ($progress !== null && $rows % 500 === 0) {
+                    $progress((int) ftell($file));
+                }
             }
             $pdo->commit();
+        } catch (Cancelled $e) {
+            $pdo->inTransaction() && $pdo->rollBack();
+
+            throw $e;
         } catch (PDOException|EngineException $e) {
             $pdo->inTransaction() && $pdo->rollBack();
 

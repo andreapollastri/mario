@@ -12,6 +12,10 @@ use Illuminate\Support\Str;
  */
 class BackupStore
 {
+    private const string DOWNLOAD = 'download-';
+
+    public const int DOWNLOAD_HOURS = 24;
+
     public function root(): string
     {
         return rtrim((string) config('mario.backups.path'), '/');
@@ -60,11 +64,18 @@ class BackupStore
         return $this->create('.tmp/'.Str::lower(Str::random(20)).$extension);
     }
 
-    /** What a killed task left behind. */
+    /** A file somebody asked for, until it is downloaded: `sweep` removes it after a day. */
+    public function download(): string
+    {
+        return '.tmp/'.self::DOWNLOAD.Str::lower(Str::random(20)).'.sql.gz';
+    }
+
+    /** What a killed task left behind, and the downloads of yesterday. */
     public function sweep(): void
     {
         foreach (glob($this->root().'/.tmp/*') ?: [] as $file) {
-            if (filemtime($file) < time() - 2 * 86400) {
+            $hours = str_starts_with(basename($file), self::DOWNLOAD) ? self::DOWNLOAD_HOURS : 48;
+            if (filemtime($file) < time() - $hours * 3600) {
                 @unlink($file);
             }
         }

@@ -39,7 +39,7 @@
 #   4. git checkout --force --detach <the build>
 #   5. its install steps (scripts/update.sh): the server's files, the panel (composer, migrate,
 #      caches), numbered migrations
-#   6. maintenance off, PHP-FPM reloaded, health check (MariaDB and the panel answer)
+#   6. maintenance off, PHP-FPM reloaded (the workers finish their task, then start again), health check (MariaDB and the panel answer)
 # A failure from step 4 on checks the previous commit out again, restores the
 # database, and runs its install steps again.
 #
@@ -618,11 +618,13 @@ after_mariadb() {
     state_merge --arg f "$MARIADB_BEFORE" --arg n "$now" --arg t "$(now)" '.system = ((.system // {}) + {mariadb: ((.system.mariadb // {}) + {version: $n, previous: $f, updated_at: $t, available: ""})})'
 }
 
-restart_services() { # restart_services all|CHANGES_FILE — PHP-FPM and Caddy (all, or those whose packages changed)
+restart_services() { # restart_services all|CHANGES_FILE — PHP-FPM, the workers and Caddy (all, or those whose packages changed)
     local u
     if [ "$1" = all ] || grep -qE '^php[0-9.]*-' "$1"; then
         for u in $(php_fpm_units); do say "restarting $u"; systemctl restart "$u" || say "$u did not restart"; done
     fi
+    # The workers finish their task first: nothing under way is cut short.
+    if [ "$1" = all ] || grep -qE '^(php[0-9.]*-|supervisor )' "$1"; then say "restarting the workers"; /usr/local/bin/mario workers restart >/dev/null || say "the workers did not restart: sudo mario workers"; fi
     if [ "$1" = all ] || grep -qE '^caddy ' "$1"; then say "restarting caddy"; systemctl restart caddy || say "caddy did not restart"; fi
     if [ "$1" = all ] && ! mariadb_ok; then say "restarting mariadb"; systemctl restart mariadb || say "mariadb did not restart"; fi
 }

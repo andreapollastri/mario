@@ -1,6 +1,7 @@
 @extends('layouts.database', ['tab' => 'backups'])
 
 @use('App\Support\Format')
+@use('App\Support\RuleSchedule')
 
 @php($isAdmin = auth()->user()->isAdmin())
 
@@ -12,103 +13,92 @@
 @section('database')
 @include('partials.running')
 
-<form method="POST" action="{{ route('backups.plan', $database) }}" class="card backup-section" id="schedule" data-backup-plan>
-    @csrf @method('PUT')
-    <div class="card-head">
-        <h2>Automatic backups
-            @if ($plan?->enabled)<span class="badge badge-ok">Active</span>
-            @else<span class="badge badge-muted">{{ $plan ? 'Paused' : 'Not set up' }}</span>@endif
-        </h2>
-        <a class="btn btn-sm" href="#history">Backup history ({{ $backups->total() }})</a>
+<section class="card backup-section plan-summary">
+    <div class="mirror-flow">
+        <div class="mirror-end"><span class="muted text-sm">Last copy</span><strong>@if ($last)<a href="{{ route('backups.show', $last) }}">{{ $last->created_at?->diffForHumans() }}</a>@else none yet @endif</strong><small>{{ $last ? Format::bytes($last->size).($last->isRemote() ? ', also at '.($last->remote->name ?? 'its destination') : ', on this server') : 'If it is lost, it is gone' }}</small></div>
+        <div class="mirror-end"><span class="muted text-sm">Next one</span><strong>{{ $plan?->next()?->diffForHumans() ?? 'not scheduled' }}</strong><small>{{ $plan?->enabled ? implode(', ', array_map(RuleSchedule::describe(...), $plan->rules)) : 'only when somebody asks' }}</small></div>
+        <div class="mirror-end"><span class="muted text-sm">Goes to</span><strong>{{ $plan?->remote?->name ?? 'this server only' }}</strong><small>{{ $plan?->remote ? ($plan->keep_local ? 'and stays here too' : 'and does not stay here') : 'lost with it, if it breaks' }}</small></div>
+        @if ($plan?->enabled)<span class="badge badge-ok">Schedule on</span>
+        @else<span class="badge badge-warn">{{ $plan ? 'Schedule off' : 'No schedule' }}</span>@endif
     </div>
-    @if ($plan?->enabled)
-        <p class="card-sub">Next backup <strong>{{ $plan->next()?->timezone(config('app.timezone'))->format('M j, H:i T') }}</strong> · {{ $plan->remote?->name ?? 'This server only' }}{{ $plan->remote && $plan->keep_local ? ' + local copy' : '' }}</p>
-    @else
-        <p class="card-sub">Automatic backups are off. Save with the checkbox selected to start the schedule.</p>
-    @endif
+    @if ($failed)<p class="field-error">The last backup failed {{ $failed->finished_at?->diffForHumans() }}: {{ $failed->message }} <a href="{{ route('tasks.show', $failed) }}">Details</a></p>@endif
+</section>
+
+<details class="card backup-section fold" id="schedule" @if ($plan === null || $errors->any()) open @endif>
+<summary><strong>Schedule</strong><span class="muted text-sm">When copies are made, how long they stay, where else they go</span></summary>
+<form method="POST" action="{{ route('backups.plan', $database) }}" data-schedule>
+    @csrf @method('PUT')
     <label class="check">
         <input type="hidden" name="enabled" value="0">
         <input type="checkbox" name="enabled" value="1" @checked(old('enabled', $plan === null || $plan->enabled))>
-        <strong>Enable scheduled backups for {{ $database->name }}</strong>
+        <span>Back up {{ $database->name }} on a schedule<small>Off, copies are made only when somebody presses “Back up now”.</small></span>
     </label>
 
+    <div data-when-enabled>
     <section class="plan-step">
-        <div class="card-head">
-            <h3>1. Backup destination</h3>
-            @if ($isAdmin) @include('backups.add-destination') @endif
-        </div>
+        <h3>1. When?</h3>
+        @include('partials.rules', ['keeps' => 'Keep here for'])
+        <p class="field-hint" data-remote-only hidden>Copies do not stay on this server: this time counts for the ones that could not be sent.</p>
+    </section>
+
+    <section class="plan-step">
+        <h3>2. Where else?</h3>
         @if ($isAdmin && $destinations !== [])
             <div class="form-grid">
-                <div class="field field-wide">
-                    <label for="plan-connection">Where should scheduled backups go?</label>
+                <div class="field">
+                    <label for="plan-connection">Send each copy to</label>
                     <select id="plan-connection" name="connection_id">
-                        <option value="">This server only</option>
+                        <option value="">Nowhere: this server only</option>
                         @foreach ($destinations as $destination)
                             <option value="{{ $destination['id'] }}" @selected((int) old('connection_id', $plan?->connection_id) === $destination['id'])>{{ $destination['name'] }} — {{ $destination['location'] }}</option>
                         @endforeach
                     </select>
                     @error('connection_id') <p class="field-error">{{ $message }}</p> @enderror
-                    <p class="field-hint"><a href="{{ route('backups.index') }}#destinations">Manage destinations and check connections</a></p>
+                    <p class="field-hint"><a href="{{ route('backups.destinations') }}">All destinations</a></p>
                 </div>
                 <div class="field" data-remote-options>
-                    <label for="remote-keep">Remote retention</label>
+                    <label for="remote-keep">Keep it there for</label>
                     <div class="input-group">
-                        <input type="number" id="remote-keep" name="remote_keep_days" value="{{ old('remote_keep_days', $plan?->remote_keep_days) }}" min="1" max="3650" placeholder="No expiry">
+                        <input type="number" id="remote-keep" name="remote_keep_days" value="{{ old('remote_keep_days', $plan?->remote_keep_days) }}" min="1" max="3650" placeholder="for good">
                         <span class="input-suffix">days</span>
                     </div>
-                    <p class="field-hint">Leave blank for no automatic expiry at the destination.</p>
                     @error('remote_keep_days') <p class="field-error">{{ $message }}</p> @enderror
                 </div>
-                <div class="field" data-remote-options>
+                <div class="field field-wide" data-remote-options>
                     <input type="hidden" name="keep_local" value="0">
                     <label class="check">
                         <input type="checkbox" name="keep_local" value="1" @checked(old('keep_local', $plan?->keep_local ?? true))>
-                        <span>Keep a local copy too<small>Uncheck to remove the local file after a successful upload.</small></span>
+                        <span>Keep it on this server too<small>Restoring from here is faster. Off, the file goes as soon as it has arrived there.</small></span>
                     </label>
                 </div>
             </div>
         @elseif ($isAdmin)
-            <p class="text-sm">Backups stay on this server. To store them off site, add an S3-compatible bucket or SFTP server first, then select it here.</p>
+            <p class="text-sm">Copies stay on this server, and are lost with it. <a href="{{ route('connections.create', ['provider' => 'aws']) }}">Add an S3 bucket</a> or <a href="{{ route('connections.create', ['provider' => 'sftp']) }}">an SFTP server</a>, and choose it here.</p>
         @else
-            <p class="text-sm">{{ $plan?->remote ? $plan->remote->name.($plan->keep_local ? ' + a local copy' : ' only') : 'This server only' }}. An administrator manages S3 and SFTP destinations.</p>
+            <p class="text-sm">{{ $plan?->remote ? $plan->remote->name.($plan->keep_local ? ', and this server' : ' only') : 'This server only' }}. An administrator chooses where copies go.</p>
             <input type="hidden" name="keep_local" value="{{ (int) ($plan?->keep_local ?? true) }}">
         @endif
     </section>
 
     <section class="plan-step">
-        <div class="card-head">
-            <h3>2. Frequency and retention</h3>
-            <button type="button" class="btn btn-sm" data-add-rule hidden>+ Add frequency</button>
-        </div>
-        <p class="card-sub">Choose hourly, every 6 or 12 hours, daily or weekly. Combine up to six frequencies.</p>
-        @include('partials.rules', ['backupRules' => true])
-        <p class="field-hint" data-hourly hidden>For hourly backups, only the minutes in the time field apply.</p>
-        <p class="field-hint" data-remote-only hidden>With local storage off, retention here applies to local files left after a failed upload. Remote retention is set above.</p>
-    </section>
-
-    <section class="plan-step">
-        <h3>3. Restore test <span class="muted text-sm">(optional)</span></h3>
+        <h3>3. Does it restore?</h3>
         <label class="check">
             <input type="checkbox" name="verify" value="1" @checked(old('verify', $plan?->verify))>
-            <span>Test each scheduled backup<small>Mario restores it into a temporary database, counts the rows and removes the test database. This takes about as long as a restore.</small></span>
+            <span>Try every scheduled copy<small>Mario restores it in a temporary database and counts the rows. It takes about as long as a restore, and nobody notices.</small></span>
         </label>
     </section>
+    </div>
     <div class="form-actions">
-        <button type="submit" class="btn btn-primary">Save schedule</button>
-        <span class="text-sm muted" role="status" data-plan-status></span>
+        <button type="submit" class="btn btn-primary">Save the schedule</button>
+        <span class="text-sm muted" role="status" data-plan-status data-off="No copy is made by itself. The ones there are keep their time."></span>
     </div>
 </form>
-@push('scripts')
-    <script src="{{ asset('js/backup-plan.js') }}?v={{ filemtime(public_path('js/backup-plan.js')) }}" defer></script>
-@endpush
+</details>
 
 <section class="card card-flush backup-section" id="history">
-    <div class="card-head">
-        <h2>Backup history <span class="count">{{ $backups->total() }}</span></h2>
-        @if ($isAdmin)<a href="{{ route('backups.index') }}#schedules" class="btn btn-sm">All schedules</a>@endif
-    </div>
+    <div class="card-head"><h2>Copies <span class="count">{{ $backups->total() }}</span></h2></div>
     @if ($backups->isEmpty())
-        <div class="empty"><h3>No backups yet</h3><p>Use Back up now to create a single copy without changing the schedule.</p></div>
+        <div class="empty"><h3>No copies yet</h3><p>“Back up now” makes one, and changes nothing in the schedule.</p></div>
     @else
         @include('databases.partials.copies')
     @endif

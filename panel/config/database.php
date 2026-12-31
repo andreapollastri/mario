@@ -40,7 +40,9 @@ return [
             'busy_timeout' => 10000,
             'journal_mode' => 'wal',
             'synchronous' => 'normal',
-            'transaction_mode' => 'DEFERRED',
+            // Workers and pages write to the same file: a transaction takes its turn when it begins,
+            // instead of failing half-way when somebody else wrote meanwhile.
+            'transaction_mode' => 'IMMEDIATE',
         ],
 
     ],

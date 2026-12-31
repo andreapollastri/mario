@@ -1,108 +1,53 @@
-@extends('layouts.app')
+@extends('layouts.transfers', ['section' => 'transfers'])
 
-@section('title', 'Transfers — '.config('app.name'))
-@section('crumbs')<span>Transfers</span>@endsection
+@section('sub', 'Copy a database from another MariaDB or MySQL server, or to one: once, or again and again.')
 
-@section('content')
-@include('partials.copy-nav')
-<div class="page-head">
-    <div>
-        <h1 class="page-title">Transfers</h1>
-        <p class="page-sub">Copy a database between servers once or at regular intervals. For files on S3 or SFTP, <a href="{{ route('backups.index') }}">schedule a backup</a>.</p>
-    </div>
-    <div class="page-actions">
-        <a href="{{ route('connections.create', ['provider' => 'mariadb']) }}" class="btn{{ $servers === [] ? ' btn-primary' : '' }}">Add database server</a>
-    </div>
-</div>
+@section('transfers')
+@include('partials.running')
 
 @if ($servers === [])
-    <section class="card">
-        <h2>Connect a MariaDB or MySQL server first</h2>
-        <p class="text-sm">Add the server and check the connection. You can then import from it, export to it or create a read-only mirror.</p>
+    <section class="card empty">
+        <h3>First, the other server</h3>
+        <p>Add the MariaDB or MySQL server to copy from or to. Mario tries it at once, and lists its databases.</p>
+        <a href="{{ route('connections.create', ['provider' => 'mariadb']) }}" class="btn btn-primary">Add a server</a>
     </section>
 @else
     <section class="card transfer-choices" aria-label="New transfer">
         <a href="{{ route('transfers.create') }}">
             <strong><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>Import</strong>
-            <span>Copy a remote database to this server.</span>
+            <span>From another server to this one. Fills a new database, or replaces what one holds.</span>
         </a>
         <a href="{{ route('transfers.create', ['direction' => 'export']) }}">
             <strong><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3m-5 5 5-5 5 5M4 15v5h16v-5"/></svg>Export</strong>
-            <span>Copy a local database to another server.</span>
+            <span>From this server to another. Tables with the same name there are replaced.</span>
         </a>
         <a href="{{ route('mirrors.create') }}">
             <strong><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10a8 8 0 0 1 14-4l2 3m0-5v5h-5m5 5a8 8 0 0 1-14 4l-2-3m0 5v-5h5"/></svg>Mirror</strong>
-            <span>Refresh a read-only local copy and keep its history.</span>
+            <span>A copy here that nobody can write to. It refreshes itself, and keeps its history.</span>
         </a>
     </section>
 @endif
 
+@if ($syncs->isNotEmpty())
 <section class="card" id="syncs">
-    <div class="card-head"><h2>Recurring transfers <span class="count">{{ $syncs->count() }}</span></h2></div>
-    @forelse ($syncs as $sync)
-        @php
-            $last = $sync->tasks->first();
-            $here = $sync->database->name ?? 'Deleted database';
-            $there = $sync->remote_database.' on '.($sync->remote->name ?? 'deleted connection');
-            $import = $sync->direction === 'import';
-            $target = $import ? $here : $there;
-        @endphp
-        <article class="sync-row">
-            <div class="sync-heading">
-                <div>
-                    <h3>{{ $import ? $there : $here }} → {{ $target }}</h3>
-                    <p class="text-sm muted">{{ $import ? 'Import' : 'Export' }}{{ $sync->anonymize ? ' · anonymized' : '' }} · {{ $sync->intervalLabel() }}</p>
-                </div>
-                @if ($sync->enabled)
-                    <span class="badge badge-ok">Active</span>
-                @else
-                    <span class="badge badge-warn">Paused</span>
-                @endif
-            </div>
-            <div class="sync-info">
-                <span>Last run
-                    @if ($last)
-                        <a href="{{ route('tasks.show', $last) }}">@include('partials.task-badge', ['task' => $last]) {{ $last->created_at?->diffForHumans() }}</a>
-                    @else — @endif
-                </span>
-                @if ($sync->enabled)
-                    <span>Next run <strong>{{ $sync->next_run_at?->timezone(config('app.timezone'))->format('M j, H:i T') ?? 'Pending' }}</strong></span>
-                @endif
-                @if ($sync->remote)<a href="{{ route('connections.show', $sync->remote) }}">Connection details</a>@endif
-            </div>
-            <div class="page-actions">
-                <form method="POST" action="{{ route('syncs.run', $sync) }}">@csrf<button type="submit" class="btn btn-sm">Run now</button></form>
-                <form method="POST" action="{{ route('syncs.update', $sync) }}">@csrf @method('PUT')
-                    <input type="hidden" name="enabled" value="{{ $sync->enabled ? 0 : 1 }}">
-                    <button type="submit" class="btn btn-sm">{{ $sync->enabled ? 'Pause' : 'Resume' }}</button>
-                </form>
-                <button type="button" class="btn btn-sm" data-toggle="#frequency-{{ $sync->id }}" aria-expanded="false">Edit frequency</button>
-                <form method="POST" action="{{ route('syncs.destroy', $sync) }}" data-confirm="Future transfers to {{ $target }} will stop. Both databases and their data will remain." data-confirm-title="Remove this schedule?" data-confirm-label="Remove schedule" data-confirm-danger>
-                    @csrf @method('DELETE')
-                    <button type="submit" class="btn btn-sm btn-ghost">Remove schedule</button>
-                </form>
-            </div>
-            <form method="POST" action="{{ route('syncs.update', $sync) }}" id="frequency-{{ $sync->id }}" class="form-actions" hidden>
-                @csrf @method('PUT')
-                @include('partials.interval-fields', ['minutes' => $sync->interval_minutes, 'useSavedInterval' => true])
-                <button type="submit" class="btn btn-sm btn-primary">Save frequency</button>
-                <span class="muted text-sm">Changing the interval resets the next run time.</span>
-            </form>
-        </article>
-    @empty
-        <p class="text-sm muted">Select “Repeat this transfer” when importing or exporting to set an interval. Manage the schedule here.</p>
-    @endforelse
+    <div class="card-head"><h2>Recurring <span class="count">{{ $syncs->count() }}</span></h2></div>
+    @foreach ($syncs as $sync) @include('transfers.sync') @endforeach
 </section>
+@endif
 
 <section class="card card-flush" id="runs">
     <div class="card-head">
-        <h2>Recent transfers</h2>
-        <span class="actions">
-            <a class="btn btn-sm" href="{{ route('tasks.index', ['kind' => 'import']) }}">All imports</a>
-            <a class="btn btn-sm" href="{{ route('tasks.index', ['kind' => 'export']) }}">All exports</a>
-        </span>
+        <h2>Latest transfers</h2>
+        @if ($tasks->isNotEmpty())<a class="btn btn-sm" href="{{ route('tasks.index', ['group' => 'transfers']) }}#done">All of them</a>@endif
     </div>
-    @if ($tasks->isEmpty())<div class="empty"><p>Progress and results will appear here after the first transfer.</p></div>
+    @if ($tasks->isEmpty())<div class="empty"><p>Nothing yet. What you import and export shows here, with how it went.</p></div>
     @else @include('tasks.table') @endif
 </section>
+
+@include('partials.how', ['title' => 'How transfers work', 'steps' => [
+    'Read' => 'Mario reads the whole database from its server, all at the same moment. Whoever uses it keeps working.',
+    'Save what is there' => 'Importing over a database that holds something, Mario copies it first. The copy stays among its backups for '.\App\Copies\Replacement::SAFETY_DAYS.' days.',
+    'Write' => 'Import: the database here becomes what the other one is, and tables that are not there any more go. Export: tables with the same name are replaced, the others stay.',
+    'Again, if you want' => 'A recurring transfer does the same each time, over what the last one wrote. If it fails, it is tried again after 10 and after 30 minutes.',
+], 'note' => 'Want a copy that keeps yesterday too, or without personal data? That is a mirror. A file on S3 or SFTP? That is a backup with a destination.'])
 @endsection

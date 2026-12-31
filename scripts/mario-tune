@@ -68,7 +68,7 @@ def plan(server, choices=None):
     else:
         connections = clamp(20, int(choices['connections']), 10000)
 
-    # The system, PHP and Caddy; copies and restores compress on the side.
+    # The system, PHP and its workers, Caddy; copies and restores compress on the side.
     others = clamp(320 * MB, 256 * MB + ram * 0.08, 3 * GB)
     # A connection asks for little until it sorts or joins, and few do at the same moment.
     sort = 1 * MB if ram < 4 * GB else 2 * MB

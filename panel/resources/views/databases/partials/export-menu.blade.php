@@ -1,8 +1,10 @@
-{{-- The database as a file. Needs $database and $browser. --}}
+{{-- The database as a file, written in the background. Needs $database and $browser. --}}
 <details class="menu">
     <summary class="btn">Export</summary>
     <div class="menu-panel">
-        @unless ($browser->masked())<a href="{{ route('databases.export', $database) }}" class="menu-item">SQL, compressed</a>@endunless
-        <a href="{{ route('databases.export', [$database, 'anonymize' => 1]) }}" class="menu-item">SQL, without personal data</a>
+        <form method="POST" action="{{ route('databases.export', $database) }}">@csrf
+            @unless ($browser->masked())<button type="submit" class="menu-item">SQL, compressed</button>@endunless
+            <button type="submit" name="anonymize" value="1" class="menu-item">SQL, without personal data</button>
+        </form>
     </div>
 </details>

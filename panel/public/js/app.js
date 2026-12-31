@@ -268,6 +268,14 @@
         }
     });
 
+    // --- A link to a folded part of a page opens it ----------------------------
+    function unfold() {
+        var target = location.hash.length > 1 ? doc.getElementById(location.hash.slice(1)) : null;
+        if (target && target.tagName === 'DETAILS') target.open = true;
+    }
+    unfold();
+    window.addEventListener('hashchange', unfold);
+
     // --- Conditional fields: <div data-show-if="access=list,any"> --------------
     // Shown while the field of that name, in the same form, has one of the values.
     // Hidden parts are disabled too, so they are neither validated nor submitted.
@@ -283,6 +291,10 @@
         nodes.forEach(function (node) {
             var rule = node.getAttribute('data-show-if').split('=');
             node.hidden = (rule[1] || '').split(',').indexOf(fieldValue(form, rule[0])) === -1;
+        });
+        form.querySelectorAll('[data-show-unless]').forEach(function (node) {
+            var rule = node.getAttribute('data-show-unless').split('=');
+            node.hidden = (rule[1] || '').split(',').indexOf(fieldValue(form, rule[0])) !== -1;
         });
         // Conditions nest: a field is off while any part around it is hidden.
         nodes.forEach(function (node) {

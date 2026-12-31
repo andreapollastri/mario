@@ -3,7 +3,10 @@
 @use('App\Models\Mirror')
 @use('App\Support\RuleSchedule')
 
-@php($isAdmin = auth()->user()->isAdmin())
+@php
+    $isAdmin = auth()->user()->isAdmin();
+    $zone = config('app.timezone');
+@endphp
 
 @section('actions')
     @if ($mirror && $isAdmin)
@@ -14,39 +17,46 @@
 @section('database')
 @include('partials.running')
 @if ($mirror)
+    @php($state = $mirror->state())
     @if ($mirror->frozen())
     <section class="card danger-zone">
-        <h2>Frozen</h2>
-        <p>{{ $mirror->frozen_reason }}</p>
-        <p class="muted text-sm">The mirror keeps what it had on {{ $mirror->refreshed_at?->timezone(config('app.timezone'))->format('M j, Y H:i') }}, and nothing in its history expires, until somebody decides. If the data was lost by mistake, take it from here.</p>
-        @if ($isAdmin)<form method="POST" action="{{ route('mirrors.accept', $database) }}" class="form-actions" data-confirm="The mirror becomes what the source is now, and its history starts expiring again." data-confirm-title="Follow the source again?" data-confirm-label="Follow it" data-confirm-danger>@csrf<button type="submit" class="btn btn-danger">The source is right: follow it</button></form>@endif
+        <h2>It is frozen, and waits for you</h2>
+        <p>{{ ucfirst((string) $mirror->frozen_reason) }}</p>
+        <p class="muted text-sm">So as not to lose it too, the mirror keeps what it had on {{ $mirror->refreshed_at?->timezone($zone)->format('M j, Y H:i') }}, and nothing in its history expires.</p>
+        <ul class="choices">
+            <li><strong>The data was lost by mistake</strong><span>Take it back: open a version from the history below and restore it over the source.</span><a class="btn btn-sm" href="#history">Look at the history</a></li>
+            @if ($isAdmin)<li><strong>The source is right</strong><span>It was cleaned up on purpose. The mirror follows it again, and its history starts expiring again.</span><form method="POST" action="{{ route('mirrors.accept', $database) }}" class="inline-form" data-confirm="The mirror becomes what the source is now, and its history starts expiring again." data-confirm-title="Follow the source again?" data-confirm-label="Follow it" data-confirm-danger>@csrf<button type="submit" class="btn btn-sm btn-danger">Follow it</button></form></li>@endif
+        </ul>
     </section>
     @endif
 
     <section class="card">
-        <h2>State</h2>
+        <div class="mirror-flow">
+            <div class="mirror-end"><span class="muted text-sm">Source</span><strong>@if ($mirror->source && auth()->user()->canIn($mirror->source, \App\Access\DatabaseRole::Anonymized))<a href="{{ route('databases.show', $mirror->source) }}">{{ $mirror->source->name }}</a>@else{{ $mirror->connection_id !== null ? $mirror->remote_database : $mirror->sourceLabel() }}@endif</strong><small>{{ $mirror->connection_id !== null ? 'on '.($mirror->remote?->name ?? 'a deleted connection') : 'on this server' }}</small></div>
+            <div class="mirror-way"><span class="path-arrow" aria-hidden="true">→</span><small>{{ $mirror->anonymize ? 'personal data replaced' : 'as it is' }}</small></div>
+            <div class="mirror-end"><span class="muted text-sm">Mirror</span><strong>{{ $database->name }}</strong><small>nobody can write to it</small></div>
+            <span class="badge {{ $state['badge'] }}">{{ $state['label'] }}</span>
+        </div>
         <dl class="kv">
-            <dt>Copies</dt><dd>@if ($mirror->source)<a href="{{ route('databases.show', $mirror->source) }}">{{ $mirror->source->name }}</a>@else{{ $mirror->sourceLabel() }}@endif{{ $mirror->anonymize ? ', with personal data replaced' : '' }}</dd>
-            <dt>As it was</dt><dd>{{ $mirror->refreshed_at ? $mirror->refreshed_at->timezone(config('app.timezone'))->format('M j, Y H:i').', '.$mirror->refreshed_at->diffForHumans() : 'not filled yet' }}</dd>
-            <dt>Last run</dt><dd>@if ($mirror->status === 'failed')<span class="badge badge-danger">failed</span> {{ $mirror->message }}@else{{ $mirror->message ?? '—' }}@endif</dd>
-            <dt>Next run</dt><dd>{{ $mirror->next()?->diffForHumans() ?? 'none' }}</dd>
+            <dt>Shows the source as it was</dt><dd>{{ $mirror->refreshed_at ? $mirror->refreshed_at->diffForHumans().', on '.$mirror->refreshed_at->timezone($zone)->format('M j, Y H:i') : 'It is not filled yet' }}</dd>
+            <dt>Last refresh</dt><dd>@if ($mirror->status === 'failed')<span class="field-error">{{ $mirror->message }}</span> <span class="cell-sub">The mirror still has what it had before.</span>@else{{ $mirror->message ?? '—' }}@endif</dd>
+            <dt>Next refresh</dt><dd>@if ($next = $mirror->next()){{ $next->diffForHumans() }}, on {{ $next->timezone($zone)->format('M j, H:i') }}@elseif ($mirror->frozen())When you decide what to do @else Only by hand: its schedule is off @endif</dd>
         </dl>
-        <p class="field-hint">Applications can read a mirror, never write to it. If the source suddenly holds far fewer rows, the mirror freezes instead of losing them too.</p>
     </section>
 
-    <section class="card card-flush">
+    <section class="card card-flush backup-section" id="history">
         <div class="card-head"><h2>History <span class="count">{{ $history->total() }}</span></h2></div>
-        @if ($history->isEmpty())<div class="empty"><p>Each run leaves a copy here, for as long as its rule says.</p></div>
+        @if ($history->isEmpty())<div class="empty"><p>Each refresh leaves its version here, for as long as its frequency says.</p></div>
         @else @include('databases.partials.copies', ['backups' => $history]) @endif
     </section>
 
     @if ($isAdmin)
-    <form method="POST" action="{{ route('mirrors.update', $database) }}" class="card">
+    <form method="POST" action="{{ route('mirrors.update', $database) }}" class="card" id="schedule" data-schedule>
         @csrf @method('PUT')
-        <h2>When</h2>
-        <label class="toggle-row"><span><strong>Refresh on a schedule</strong></span><input type="checkbox" name="enabled" value="1" @checked(old('enabled', $mirror->enabled))></label>
-        @include('partials.rules', ['rules' => $mirror->rules])
-        <label class="toggle-row"><span><strong>Replace personal data</strong><br><span class="muted text-sm">{{ $mirror->source ? 'As the Anonymization tab of '.$mirror->source->name.' says.' : 'As the Anonymization tab of this mirror says.' }}</span></span><input type="checkbox" name="anonymize" value="1" @checked(old('anonymize', $mirror->anonymize))></label>
+        <h2>Schedule</h2>
+        <label class="check"><input type="checkbox" name="enabled" value="1" @checked(old('enabled', $mirror->enabled))><span>Refresh it on a schedule<small>Off, it is refreshed only when somebody presses “Refresh now”.</small></span></label>
+        <div class="plan-step" data-when-enabled>@include('partials.rules', ['rules' => $mirror->rules, 'keeps' => 'Keep each version for'])</div>
+        <div class="plan-step"><label class="check"><input type="checkbox" name="anonymize" value="1" @checked(old('anonymize', $mirror->anonymize))><span>Replace personal data<small>{{ $mirror->source ? 'As the Anonymization tab of '.$mirror->source->name.' says.' : 'As the Anonymization tab of this mirror says.' }} It counts from the next refresh: the versions already in the history stay as they are.</small></span></label></div>
         <div class="form-actions"><button type="submit" class="btn btn-primary">Save</button></div>
     </form>
     @endif
@@ -54,24 +64,26 @@
     <section class="card card-flush">
         <div class="card-head"><h2>Mirrors of {{ $database->name }} <span class="count">{{ $mirrors->count() }}</span></h2></div>
         @if ($mirrors->isEmpty())
-            <div class="empty"><p>A mirror is a read-only copy that refreshes itself and keeps its history: for reports, for development without personal data, or to have yesterday's data at hand.</p></div>
+            <div class="empty"><p>None yet. For reports that must not slow {{ $database->name }} down, for developers who must not see personal data, or to have yesterday at hand.</p></div>
         @else
-        <div class="table-wrap"><table><thead><tr><th>Mirror</th><th>As it was</th><th class="hide-sm">Refreshed</th></tr></thead><tbody>
+        <div class="table-wrap"><table><thead><tr><th>Mirror</th><th>State</th><th class="hide-sm">As it was</th><th class="hide-sm">Refreshes</th></tr></thead><tbody>
             @foreach ($mirrors as $item)
-                <tr><td><a href="{{ route('databases.mirror', $item->database) }}" class="cell-main">{{ $item->database->name }}</a> @if ($item->frozen())<span class="badge badge-danger">frozen</span>@endif @if ($item->anonymize)<span class="badge badge-muted">anonymized</span>@endif</td><td class="muted text-sm">{{ $item->refreshed_at?->diffForHumans() ?? 'not filled yet' }}</td><td class="muted text-sm hide-sm">{{ $item->enabled ? implode(', ', array_map(RuleSchedule::describe(...), $item->rules)) : 'by hand' }}</td></tr>
+                @php($state = $item->state())
+                <tr><td><a href="{{ route('databases.mirror', $item->database) }}" class="cell-main">{{ $item->database->name }}</a>@if ($item->anonymize)<span class="cell-sub">without personal data</span>@endif</td><td><span class="badge {{ $state['badge'] }}">{{ $state['label'] }}</span></td><td class="muted text-sm hide-sm">{{ $item->refreshed_at?->diffForHumans() ?? 'not filled yet' }}</td><td class="muted text-sm hide-sm">{{ $item->enabled ? implode(', ', array_map(RuleSchedule::describe(...), $item->rules)) : 'by hand' }}</td></tr>
             @endforeach
         </tbody></table></div>
         @endif
     </section>
     @if ($isAdmin)
-    <form method="POST" action="{{ route('mirrors.store', $database) }}" class="card">
+    <form method="POST" action="{{ route('mirrors.store', $database) }}" class="card" data-schedule>
         @csrf
-        <h2>New mirror</h2>
+        <h2>New mirror of {{ $database->name }}</h2>
         <div class="field"><label for="mirror-name">Name of the mirror</label><input type="text" id="mirror-name" name="name" value="{{ old('name', Str::limit($database->name, 56, '').'_mirror') }}" class="input-mono" maxlength="63" required autocomplete="off" autocapitalize="none" spellcheck="false">@error('name') <p class="field-error">{{ $message }}</p> @enderror</div>
-        @include('partials.rules', ['rules' => Mirror::DEFAULT_RULES])
-        <label class="toggle-row"><span><strong>Replace personal data</strong><br><span class="muted text-sm">As the <a href="{{ route('anonymization.show', $database) }}">Anonymization tab</a> says.</span></span><input type="checkbox" name="anonymize" value="1" @checked(old('anonymize'))></label>
-        <div class="form-actions"><button type="submit" class="btn btn-primary">Create the mirror</button></div>
+        <div class="plan-step"><h3>When does it refresh?</h3>@include('partials.rules', ['rules' => Mirror::DEFAULT_RULES, 'keeps' => 'Keep each version for'])</div>
+        <div class="plan-step"><label class="check"><input type="checkbox" name="anonymize" value="1" @checked(old('anonymize'))><span>Replace personal data<small>Names, emails and the rest become invented ones, as the <a href="{{ route('anonymization.show', $database) }}">Anonymization tab</a> says.</small></span></label></div>
+        <div class="form-actions"><button type="submit" class="btn btn-primary">Create and fill it</button></div>
     </form>
     @endif
 @endif
+@include('mirrors.how')
 @endsection

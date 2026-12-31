@@ -2,11 +2,14 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Access\TaskAccess;
+use App\Copies\BackupStore;
 use App\Http\Controllers\Controller;
 use App\Models\Task;
 use App\Tasks\Tasks;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class TaskApiController extends Controller
 {
@@ -35,6 +38,25 @@ class TaskApiController extends Controller
         $tasks->cancel($task);
 
         return response()->json(['data' => $task->refresh()->toApi()]);
+    }
+
+    public function retry(Request $request, int $task, Tasks $tasks): JsonResponse
+    {
+        $task = $this->find($request, $task);
+        abort_unless(TaskAccess::canRetry($request->user(), $task), 403);
+
+        return response()->json(['task' => $tasks->retry($task, $request->user())->toApi()], 202);
+    }
+
+    /** The file of a `download`, for a day. */
+    public function download(Request $request, int $task, BackupStore $store): BinaryFileResponse
+    {
+        $task = $this->find($request, $task);
+        abort_unless(TaskAccess::canDownload($request->user(), $task), 404);
+        $file = $store->absolute((string) ($task->output['path'] ?? ''));
+        abort_unless(is_file($file), 404, 'The file stayed for a day, and is gone. Ask for a new one.');
+
+        return response()->download($file, (string) $task->output['name'], ['Content-Type' => 'application/octet-stream']);
     }
 
     private function find(Request $request, int $id): Task

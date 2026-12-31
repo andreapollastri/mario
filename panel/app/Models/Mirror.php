@@ -70,6 +70,26 @@ class Mirror extends Model
         return $this->frozen_at !== null;
     }
 
+    /**
+     * How it is, in a word.
+     *
+     * @return array{label: string, badge: string}
+     */
+    public function state(): array
+    {
+        [$label, $badge] = match (true) {
+            $this->frozen() => ['Frozen: decide', 'badge-danger'],
+            $this->status === 'running' => ['Refreshing', 'badge-muted'],
+            $this->connection_id === null && $this->source_id === null => ['Its source is gone', 'badge-danger'],
+            $this->status === 'failed' => ['Last refresh failed', 'badge-danger'],
+            $this->refreshed_at === null => ['Not filled yet', 'badge-muted'],
+            ! $this->enabled => ['Schedule off', 'badge-warn'],
+            default => ['Up to date', 'badge-ok'],
+        };
+
+        return ['label' => $label, 'badge' => $badge];
+    }
+
     public function next(): ?Carbon
     {
         return RuleSchedule::nextOf($this->enabled && ! $this->frozen() ? $this->rules : []);

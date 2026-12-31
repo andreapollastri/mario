@@ -10,6 +10,7 @@ use App\Metrics\DatabaseMetrics;
 use App\Metrics\ServerMetrics;
 use App\Models\Database;
 use App\Models\Problem;
+use App\Models\Task;
 use App\Monitor\Activity;
 use App\Monitor\Finding;
 use App\Monitor\MonitorSettings;
@@ -19,7 +20,7 @@ use App\Monitor\SignIns;
 use App\Monitor\SlowLog;
 use App\Monitor\SlowQueries;
 use App\Services\MarioFirewall;
-use App\Support\Format;
+use App\Tasks\Tasks;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -48,6 +49,7 @@ class MonitorController extends Controller
 
         return view('monitor.problems', [
             'group' => $group, 'state' => $state, 'counts' => $this->counts(), 'checkedAt' => ServerCheckup::lastRun(),
+            'running' => Task::query()->active()->where('kind', 'checkup')->whereNull('database_id')->get(),
             'problems' => Problem::query()->with('database')->when($kinds !== null, fn ($query) => $query->whereIn('kind', $kinds))->tap(fn ($query) => match ($state) {
                 'ignored' => $query->whereNotNull('ignored_at')->whereNull('resolved_at'),
                 'solved' => $query->whereNotNull('resolved_at'),
@@ -56,12 +58,12 @@ class MonitorController extends Controller
         ]);
     }
 
-    public function checkup(ServerCheckup $checkup): RedirectResponse
+    /** Every database and the server, as every night. */
+    public function checkup(Request $request, Tasks $tasks): RedirectResponse
     {
-        $checkup->rememberUse();
-        $count = $checkup->run();
+        $task = $tasks->checkup(null, $request->user());
 
-        return redirect()->route('monitor.problems', ['group' => 'security'])->with('status', 'Accounts and encryption checked: '.($count === 0 ? 'nothing to report.' : Format::many($count, 'thing').' to look at.'));
+        return redirect()->route('monitor.problems')->with('status', $task->isActive() ? 'Looking at every database and at the server.' : (string) $task->message);
     }
 
     public function ignore(Request $request, Problem $problem): RedirectResponse

@@ -48,7 +48,7 @@ if (! app()->environment('demo')) {
     exit(1);
 }
 
-config(['mario.tasks.inline' => true]);
+config(['queue.default' => 'sync']);
 mt_srand(42);
 $faker = Faker\Factory::create('en_US');
 $faker->seed(42);

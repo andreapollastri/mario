@@ -147,6 +147,7 @@ Route::middleware(['auth'])->group(function () {
         Route::post('/databases/{database}/duplicate', [DatabaseController::class, 'duplicate'])->name('databases.duplicate');
         Route::delete('/databases/{database}', [DatabaseController::class, 'destroy'])->middleware('password.confirm')->name('databases.destroy');
         Route::post('/databases/{database}/mirrors', [MirrorController::class, 'store'])->name('mirrors.store');
+        Route::get('/mirrors', [MirrorController::class, 'index'])->name('mirrors.index');
         Route::get('/mirrors/new', [MirrorController::class, 'create'])->name('mirrors.create');
         Route::post('/mirrors', [MirrorController::class, 'storeRemote'])->name('mirrors.store-remote');
     });
@@ -162,7 +163,7 @@ Route::middleware(['auth'])->group(function () {
             Route::get('/tables/{table}/row', [RowController::class, 'show'])->name('rows.show');
             Route::get('/tables/{table}/cell', [RowController::class, 'cell'])->name('rows.cell');
             Route::get('/tables/{table}/export', [ExportController::class, 'table'])->middleware('throttle:30,1')->name('tables.export');
-            Route::get('/export', [ExportController::class, 'database'])->middleware('throttle:12,1')->name('databases.export');
+            Route::post('/export', [ExportController::class, 'database'])->middleware('throttle:12,1')->name('databases.export');
             Route::get('/connect', [DatabaseController::class, 'connect'])->name('databases.connect');
             Route::get('/connect/mario-ca.pem', [DatabaseController::class, 'authority'])->name('databases.authority');
             Route::get('/usage', [OverviewController::class, 'usage'])->name('databases.usage');
@@ -250,7 +251,11 @@ Route::middleware(['auth'])->group(function () {
     })->scopeBindings();
 
     // Copies: of one database for its managers, all of them for admins.
-    Route::get('/backups', [BackupController::class, 'all'])->middleware('admin')->name('backups.index');
+    Route::middleware('admin')->group(function (): void {
+        Route::get('/backups', [BackupController::class, 'all'])->name('backups.index');
+        Route::get('/backups/history', [BackupController::class, 'history'])->name('backups.history');
+        Route::get('/backups/destinations', [BackupController::class, 'destinations'])->name('backups.destinations');
+    });
     Route::prefix('/backups/{backup}')->whereNumber('backup')->group(function (): void {
         Route::get('/', [BackupController::class, 'show'])->name('backups.show');
         Route::get('/download', [BackupController::class, 'download'])->name('backups.download');
@@ -275,6 +280,8 @@ Route::middleware(['auth'])->group(function () {
     Route::get('/tasks/status', [TaskController::class, 'status'])->name('tasks.status');
     Route::get('/tasks/{task}', [TaskController::class, 'show'])->whereNumber('task')->name('tasks.show');
     Route::post('/tasks/{task}/cancel', [TaskController::class, 'cancel'])->whereNumber('task')->name('tasks.cancel');
+    Route::post('/tasks/{task}/retry', [TaskController::class, 'retry'])->whereNumber('task')->name('tasks.retry');
+    Route::get('/tasks/{task}/download', [TaskController::class, 'download'])->whereNumber('task')->name('tasks.download');
 
     // Transfers, connections and updates: for admins only.
     Route::middleware('admin')->group(function (): void {
@@ -301,6 +308,7 @@ Route::middleware(['auth'])->group(function () {
         });
 
         Route::get('/transfers', [TransferController::class, 'index'])->name('transfers.index');
+        Route::get('/transfers/servers', [TransferController::class, 'servers'])->name('transfers.servers');
         Route::get('/transfers/new', [TransferController::class, 'create'])->name('transfers.create');
         Route::post('/transfers', [TransferController::class, 'store'])->name('transfers.store');
         Route::put('/syncs/{sync}', [SyncController::class, 'update'])->whereNumber('sync')->name('syncs.update');

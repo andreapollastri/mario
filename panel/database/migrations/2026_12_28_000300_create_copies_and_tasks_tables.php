@@ -105,7 +105,7 @@ return new class extends Migration
             $table->timestamps();
         });
 
-        // Everything that takes time: each row is one detached process, `php artisan mario:task <id>`.
+        // Everything that takes time: each row is one job of the queue (App\Jobs\RunTask).
         Schema::create('tasks', function (Blueprint $table) {
             $table->id();
             $table->string('kind', 24)->index();

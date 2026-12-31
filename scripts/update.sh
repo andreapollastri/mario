@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The install steps of the Mario checkout as it is, without touching git: packages, commands, MariaDB,
-# PHP, the panel, and the numbered migrations of scripts/migrations/ that did not run yet.
+# PHP, the panel, its workers, and the numbered migrations of scripts/migrations/ that did not run yet.
 #
 # Run by mario-update after it checks a build out (and again on the previous build when an update
 # fails), and by `sudo mario update ensure`. Updating to a newer build is `sudo mario update apply`.
@@ -28,6 +28,7 @@ setup_mariadb
 setup_mariadb_account
 finish_panel
 setup_php
+setup_workers
 setup_schedule
 setup_caddy
 

@@ -3,7 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Models\Task;
-use App\Tasks\Launcher;
+use App\Tasks\Reaper;
 use Illuminate\Console\Command;
 use Illuminate\Support\Sleep;
 
@@ -16,12 +16,12 @@ class CheckIdle extends Command
 
     protected $description = 'Succeeds when no copy, restore, mirror or transfer is running.';
 
-    public function handle(Launcher $launcher): int
+    public function handle(Reaper $reaper): int
     {
         $until = now()->addSeconds((int) $this->option('wait'));
 
         do {
-            $launcher->reapStale();
+            $reaper->reap();
             // A recording only listens: it can be cut short.
             $running = Task::query()->with('database')->where('status', Task::RUNNING)->where('kind', '!=', 'record')->get();
             if ($running->isEmpty()) {

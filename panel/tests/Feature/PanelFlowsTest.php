@@ -158,7 +158,7 @@ class PanelFlowsTest extends TestCase
         $this->assertFalse(in_array('mt_shop', $this->server->column('SHOW DATABASES'), true));
         $backup = Backup::query()->sole();
         $this->assertSame('mt_shop', $backup->database_name);
-        $this->get('/backups')->assertOk()->assertSee('mt_shop');
+        $this->get('/backups/history')->assertOk()->assertSee('mt_shop');
 
         // And from that copy it comes back.
         $this->post("/backups/{$backup->id}/restore-new", ['name' => 'mt_shop'])->assertSessionHasNoErrors();
@@ -204,7 +204,7 @@ class PanelFlowsTest extends TestCase
 
         $this->assertSame(3, (int) $this->server->value('SELECT COUNT(*) FROM mt_copy.customers'));
         $this->assertSame(0, (int) $this->server->value("SELECT COUNT(*) FROM mt_copy.customers WHERE last_name = 'Rossi'"));
-        $this->get('/databases/mt_copy/mirror')->assertOk()->assertSee('mt_old on Old server')->assertSee('with personal data replaced');
+        $this->get('/databases/mt_copy/mirror')->assertOk()->assertSeeInOrder(['mt_old', 'on Old server', 'personal data replaced']);
         $this->assertSame('mt_old on Old server', Database::query()->where('name', 'mt_copy')->sole()->mirror->sourceLabel());
 
         // Nobody writes in a mirror, admins included.

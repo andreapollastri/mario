@@ -29,21 +29,27 @@
     $isAdmin = $me->isAdmin();
     $manages = $isAdmin || in_array(\App\Access\DatabaseRole::Manager, $me->memberships(), true);
     $updateAvailable = $isAdmin ? app(\App\Services\MarioUpdates::class)->available() : null;
+    // Each area has one menu of its own, under its title: this one only says which area it is.
+    $destination = request()->routeIs('connections.*') && (request()->route('connection') instanceof \App\Models\Connection ? ! request()->route('connection')->isServer() : \App\Support\Providers::kind((string) (old('provider') ?? request()->query('provider', 'mariadb'))) !== 'database');
     $activeTasks = $manages ? \App\Models\Task::query()->active()->visibleTo($me)->count() : 0;
     $paletteItems = [
         ['label' => 'Dashboard', 'kind' => 'Page', 'url' => route('dashboard')],
         ['label' => 'Databases', 'kind' => 'Page', 'url' => route('databases.index')],
         ['label' => 'Database users', 'kind' => 'Page', 'url' => route('db-users.index'), 'show' => $manages],
-        ['label' => 'Backup destinations · S3 and SFTP', 'kind' => 'Page', 'url' => route('backups.index').'#destinations', 'show' => $isAdmin],
-        ['label' => 'Backup schedules', 'kind' => 'Page', 'url' => route('backups.index').'#schedules', 'show' => $isAdmin],
+        ['label' => 'Backup destinations · S3 and SFTP', 'kind' => 'Page', 'url' => route('backups.destinations'), 'show' => $isAdmin],
         ['label' => 'Backups', 'kind' => 'Page', 'url' => route('backups.index'), 'show' => $isAdmin],
+        ['label' => 'Backup history', 'kind' => 'Page', 'url' => route('backups.history'), 'show' => $isAdmin],
         ['label' => 'Transfers', 'kind' => 'Page', 'url' => route('transfers.index'), 'show' => $isAdmin],
-        ['label' => 'Connections', 'kind' => 'Page', 'url' => route('connections.index'), 'show' => $isAdmin],
+        ['label' => 'Mirrors', 'kind' => 'Page', 'url' => route('mirrors.index'), 'show' => $isAdmin],
+        ['label' => 'Database servers · MariaDB and MySQL', 'kind' => 'Page', 'url' => route('transfers.servers'), 'show' => $isAdmin],
         ['label' => 'Monitor', 'kind' => 'Page', 'url' => route('monitor.index'), 'show' => $isAdmin],
         ['label' => 'Slow queries', 'kind' => 'Page', 'url' => route('monitor.slow'), 'show' => $isAdmin],
         ['label' => 'Live connections', 'kind' => 'Page', 'url' => route('monitor.live'), 'show' => $isAdmin],
         ['label' => 'Security problems', 'kind' => 'Page', 'url' => route('monitor.problems', ['group' => 'security']), 'show' => $isAdmin],
-        ['label' => 'Limits of the server', 'kind' => 'Page', 'url' => route('monitor.settings'), 'show' => $isAdmin],
+        ['label' => 'Error log', 'kind' => 'Page', 'url' => route('monitor.log'), 'show' => $isAdmin],
+        ['label' => 'Refused sign-ins', 'kind' => 'Page', 'url' => route('monitor.sign-ins'), 'show' => $isAdmin],
+        ['label' => 'Performance of MariaDB', 'kind' => 'Page', 'url' => route('monitor.performance'), 'show' => $isAdmin],
+        ['label' => 'Limits and alerts of the server', 'kind' => 'Page', 'url' => route('monitor.settings'), 'show' => $isAdmin],
         ['label' => 'Activity', 'kind' => 'Page', 'url' => route('tasks.index')],
         ['label' => 'Settings', 'kind' => 'Page', 'url' => route('settings.show')],
         ['label' => 'Users of the panel', 'kind' => 'Page', 'url' => route('users.index'), 'show' => $isAdmin],
@@ -53,7 +59,7 @@
         ['label' => 'API docs', 'kind' => 'Page', 'url' => route('api.docs')],
         ['label' => 'Create a database', 'kind' => 'Action', 'url' => route('databases.create'), 'show' => $isAdmin],
         ['label' => 'Import or export a database', 'kind' => 'Action', 'url' => route('transfers.create'), 'show' => $isAdmin],
-        ['label' => 'Mirror a database of another server', 'kind' => 'Action', 'url' => route('mirrors.create'), 'show' => $isAdmin],
+        ['label' => 'Create a mirror', 'kind' => 'Action', 'url' => route('mirrors.create'), 'show' => $isAdmin],
         ['label' => 'Switch between light and dark', 'kind' => 'Action', 'action' => 'theme'],
     ];
     $paletteItems = array_map(fn (array $item): array => array_diff_key($item, ['show' => 1]), array_filter($paletteItems, fn (array $item): bool => $item['show'] ?? true));
@@ -75,13 +81,13 @@
 
             <nav class="nav" id="nav" aria-label="Main">
                 <a href="{{ route('dashboard') }}" @class(['nav-link', 'is-active' => request()->routeIs('dashboard')])>Dashboard</a>
-                <a href="{{ route('databases.index') }}" @class(['nav-link', 'is-active' => request()->routeIs('databases.*', 'tables.*', 'rows.*', 'sql.*', 'anonymization.*', 'mirrors.*', 'monitor.database', 'recordings.*')])>Databases</a>
+                <a href="{{ route('databases.index') }}" @class(['nav-link', 'is-active' => request()->routeIs('databases.*', 'tables.*', 'rows.*', 'sql.*', 'anonymization.*', 'monitor.database', 'recordings.*')])>Databases</a>
                 @if ($manages)
                 <a href="{{ route('db-users.index') }}" @class(['nav-link', 'is-active' => request()->routeIs('db-users.*')])>Database users</a>
                 @endif
                 @if ($isAdmin)
-                <a href="{{ route('backups.index') }}" @class(['nav-link', 'is-active' => request()->routeIs('backups.*')])>Backups</a>
-                <a href="{{ route('transfers.index') }}" @class(['nav-link', 'is-active' => request()->routeIs('transfers.*', 'connections.*', 'syncs.*')])>Transfers</a>
+                <a href="{{ route('backups.index') }}" @class(['nav-link', 'is-active' => request()->routeIs('backups.*') || $destination])>Backups</a>
+                <a href="{{ route('transfers.index') }}" @class(['nav-link', 'is-active' => request()->routeIs('transfers.*', 'connections.*', 'mirrors.*') && ! $destination])>Transfers</a>
                 @endif
                 @if ($isAdmin)
                 <a href="{{ route('monitor.index') }}" @class(['nav-link', 'is-active' => request()->routeIs('monitor.*') && ! request()->routeIs('monitor.database')])>Monitor</a>
@@ -89,9 +95,7 @@
                 @if ($manages)
                 <a href="{{ route('tasks.index') }}" @class(['nav-link', 'is-active' => request()->routeIs('tasks.*')])>
                     Activity
-                    @if ($activeTasks > 0)
-                        <span class="nav-count" title="{{ $activeTasks }} running or waiting">{{ $activeTasks }}</span>
-                    @endif
+                    <span class="nav-count" data-tasks-count title="Running or waiting" @if ($activeTasks === 0) hidden @endif>{{ $activeTasks }}</span>
                 </a>
                 @endif
             </nav>

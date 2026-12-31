@@ -17,7 +17,7 @@ use App\Monitor\MonitorSettings;
 use App\Monitor\Recorder;
 use App\Monitor\SlowLog;
 use App\Monitor\SlowQueries;
-use App\Support\Format;
+use App\Tasks\Tasks;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -40,14 +40,15 @@ class DatabaseMonitorController extends Controller
             })->worstFirst()->limit(200)->get(),
             'checkedAt' => Checkup::lastRun($database),
             'recordings' => $database->recordings()->latest('id')->limit(1)->get(),
+            'running' => $database->tasks()->active()->where('kind', 'checkup')->get(),
         ]);
     }
 
-    public function checkup(Database $database, Checkup $checkup): RedirectResponse
+    public function checkup(Request $request, Database $database, Tasks $tasks): RedirectResponse
     {
-        $count = $checkup->run($database);
+        $task = $tasks->checkup($database, $request->user());
 
-        return redirect()->route('monitor.database', $database)->with('status', 'Structure, copies and access checked: '.($count === 0 ? 'nothing to report.' : Format::many($count, 'thing').' to look at.'));
+        return redirect()->route('monitor.database', $database)->with('status', $task->isActive() ? 'Looking at the structure, the copies and the access of the database.' : (string) $task->message);
     }
 
     public function ignore(Request $request, Database $database, Problem $problem): RedirectResponse

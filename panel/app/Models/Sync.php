@@ -19,11 +19,12 @@ use Illuminate\Support\Carbon;
  * @property string $direction
  * @property string $remote_database
  * @property bool $anonymize
+ * @property bool $tables_only
  * @property int $interval_minutes
  * @property bool $enabled
  * @property Carbon|null $next_run_at
  */
-#[Fillable(['database_id', 'connection_id', 'direction', 'remote_database', 'anonymize', 'interval_minutes', 'enabled', 'next_run_at', 'created_by'])]
+#[Fillable(['database_id', 'connection_id', 'direction', 'remote_database', 'anonymize', 'tables_only', 'interval_minutes', 'enabled', 'next_run_at', 'created_by'])]
 class Sync extends Model
 {
     use Audited;
@@ -32,6 +33,7 @@ class Sync extends Model
     {
         return [
             'anonymize' => 'boolean',
+            'tables_only' => 'boolean',
             'enabled' => 'boolean',
             'interval_minutes' => 'integer',
             'next_run_at' => 'datetime',
@@ -54,6 +56,28 @@ class Sync extends Model
     public function tasks(): HasMany
     {
         return $this->hasMany(Task::class);
+    }
+
+    /** "shop", or "shop on Old server": where the data comes from. */
+    public function from(): string
+    {
+        return $this->direction === 'import' ? $this->there() : $this->here();
+    }
+
+    /** What every run replaces. */
+    public function to(): string
+    {
+        return $this->direction === 'import' ? $this->here() : $this->there();
+    }
+
+    private function here(): string
+    {
+        return $this->database->name ?? 'a deleted database';
+    }
+
+    private function there(): string
+    {
+        return $this->remote_database.' on '.($this->remote->name ?? 'a deleted connection');
     }
 
     public function intervalLabel(): string

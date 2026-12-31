@@ -6,10 +6,14 @@ use App\Browser\Browser;
 use App\Browser\CsvImport;
 use App\Browser\RowForm;
 use App\Browser\Rows;
+use App\Copies\BackupStore;
 use App\Models\Database;
+use App\Tasks\Tasks;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\File;
+use Illuminate\Support\Str;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -114,14 +118,29 @@ class RowController extends Controller
         return ($request->boolean('back') ? back() : redirect()->route('tables.show', [$database, $table]))->with('status', $deleted === 1 ? 'Row deleted.' : "{$deleted} rows deleted.");
     }
 
-    public function import(Request $request, Database $database, string $table): RedirectResponse
+    public function import(Request $request, Database $database, string $table, Tasks $tasks, BackupStore $store): RedirectResponse
     {
         $request->validate([
             'file' => ['required', 'file', 'max:'.intdiv((int) config('mario.browser.import_bytes'), 1024)],
             'mode' => ['required', 'in:insert,update'],
         ]);
+        $browser = Browser::for($request->user(), $database);
+        $file = $request->file('file');
+
+        // A large file is read by a worker: the page does not wait for it.
+        if ($file->getSize() > (int) config('mario.browser.import_now_bytes')) {
+            abort_unless($browser->schema()->table($table)['kind'] === 'table', 422, 'Rows go in tables only.');
+            $path = '.tmp/rows-'.Str::lower(Str::random(20)).'.csv';
+            File::move($file->getRealPath(), $store->create($path));
+
+            return redirect()->route('tasks.show', $tasks->rows($database, [
+                'table' => $table, 'path' => $path, 'name' => mb_strimwidth($file->getClientOriginalName(), 0, 80, '…'),
+                'mode' => (string) $request->input('mode'), 'empty_is_null' => $request->boolean('empty_is_null'),
+            ], $request->user()));
+        }
+
         set_time_limit(600);
-        $rows = (new CsvImport(Browser::for($request->user(), $database)))->run($table, $request->file('file')->getRealPath(), $request->input('mode'), $request->boolean('empty_is_null'));
+        $rows = (new CsvImport($browser))->run($table, $file->getRealPath(), $request->input('mode'), $request->boolean('empty_is_null'));
 
         return redirect()->route('tables.show', [$database, $table])->with('status', number_format($rows).($rows === 1 ? ' row' : ' rows').' read from the file.');
     }

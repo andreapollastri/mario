@@ -257,6 +257,7 @@ components:
         connection: { type: string }
         remote_database: { type: string }
         anonymize: { type: boolean }
+        tables_only: { type: boolean, description: 'Without views, routines, triggers and events' }
         interval_minutes: { type: integer }
         enabled: { type: boolean }
         next_run_at: { type: string, format: date-time, nullable: true }
@@ -276,14 +277,18 @@ components:
       type: object
       properties:
         id: { type: integer }
-        kind: { type: string, enum: [backup, restore, verify, upload, mirror, copy, import, export] }
+        kind: { type: string, enum: [backup, restore, verify, upload, mirror, copy, import, export, record, download, rows, maintain, checkup, discover, expire] }
         database: { type: string, nullable: true }
         status: { type: string, enum: [pending, running, completed, failed, cancelled] }
         step: { type: string, nullable: true }
+        text: { type: string, description: 'One sentence to show: what it is doing, what it waits for, or how it went', example: 'Waiting for the backup of shop to finish: one at a time on each database' }
         message: { type: string, nullable: true, description: How it went }
         bytes_done: { type: integer, nullable: true }
         bytes_total: { type: integer, nullable: true }
         percent: { type: integer, nullable: true }
+        attempt: { type: integer, description: 'What fails on a schedule is tried again, up to three times', example: 1 }
+        retry_of: { type: integer, nullable: true, description: The task it tries again }
+        run_after: { type: string, format: date-time, nullable: true, description: It does not start before }
         output: { type: object, nullable: true, example: { backup_id: 42 } }
         created_at: { type: string, format: date-time }
         started_at: { type: string, format: date-time, nullable: true }
@@ -955,6 +960,15 @@ paths:
       parameters: [{ name: anonymize, in: query, schema: { type: boolean }, description: Replace personal data. Always so for the `anonymized` role }]
       responses: { '200': { $ref: '#/components/responses/File' } }
 
+  /api/databases/{database}/exports:
+    parameters: [{ $ref: '#/components/parameters/Database' }]
+    post:
+      tags: [Data]
+      summary: Write the database as it is now in a file, in the background
+      description: 'For the ones too large to download on the spot. When the task is `completed`, the file is at `GET /api/tasks/{task}/download` for a day. A token that can only read may use it.'
+      requestBody: { content: { application/json: { schema: { type: object, properties: { anonymize: { type: boolean, description: Replace personal data. Always so for the `anonymized` role } } } } } }
+      responses: { '202': { $ref: '#/components/responses/Task' } }
+
   /api/databases/{database}/anonymization:
     parameters: [{ $ref: '#/components/parameters/Database' }]
     get:
@@ -995,6 +1009,24 @@ paths:
       summary: Stop it
       responses:
         '200': { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: '#/components/schemas/Task' } } } } } }
+
+  /api/tasks/{task}/retry:
+    parameters: [{ $ref: '#/components/parameters/Task' }]
+    post:
+      tags: [Tasks]
+      summary: Try again what failed, or was stopped
+      responses:
+        '202': { $ref: '#/components/responses/Task' }
+        '422': { $ref: '#/components/responses/Invalid' }
+
+  /api/tasks/{task}/download:
+    parameters: [{ $ref: '#/components/parameters/Task' }]
+    get:
+      tags: [Tasks]
+      summary: The file a `download` made
+      responses:
+        '200': { $ref: '#/components/responses/File' }
+        '404': { $ref: '#/components/responses/NotFound' }
 
   /api/providers:
     get:
