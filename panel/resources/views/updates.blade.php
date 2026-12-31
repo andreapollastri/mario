@@ -286,7 +286,7 @@
                 <h3>Nightly server updates</h3>
                 <p class="muted text-sm">
                     Every night at 02:00, half an hour before Mario's own update: <code>apt-get full-upgrade</code> (old configuration files are kept),
-                    then PHP-FPM and Caddy restart if their packages changed. MariaDB is replaced only when no copy or restore is running,
+                    then PHP-FPM, the workers and Caddy restart if their packages changed. MariaDB is replaced only when no copy or restore is running,
                     stays on its long-term release, and gets its tables checked and its settings back.
                     A reboot stays a decision for you, unless <code>SYSTEM_REBOOT=1</code> is set in <code>/etc/mario/update.env</code>.
                 </p>

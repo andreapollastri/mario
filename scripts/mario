@@ -15,6 +15,7 @@
 #   mario update …                      Mario, MariaDB and the server: check, apply, system, mariadb,
 #                                       channel, auto, status        (mario update help)
 #   mario domains …                     the names of the database and of the panel: status, set
+#   mario workers …                     what does backups, mirrors and transfers: status, restart, set
 #   mario tune …                        MariaDB and the swap for this server: status, apply, set
 #   mario firewall …                    the port of MariaDB: status, on, off
 #
@@ -51,6 +52,7 @@ status() {
     fi
     line Database "$(jq -r '(.database.domain // "no domain") + (if .certificate then "  (certificate until " + (.certificate.ends_at[0:10]) + (if .certificate.public then ")" else ", not a public one)" end) else "" end)' <<<"$domains")"
     line Panel "$(jq -r 'if (.panel.domain // "") != "" then "https://" + .panel.domain else "no domain" end' <<<"$domains")$(artisan about --only=environment >/dev/null 2>&1 || echo '  (does not start: sudo mario artisan about)')"
+    line Workers "$(artisan mario:workers 2>/dev/null || true)$(artisan mario:workers >/dev/null 2>&1 || echo '  (sudo mario workers restart)')"
     line Server "$(jq -r 'if .server then ((.server.ram / 1073741824 * 10 | round / 10 | tostring) + " GB, " + (.server.cpus | tostring) + " CPU; " + ((.settings.innodb_buffer_pool_size // 0) / 1048576 | round | tostring) + " MB for the data in memory" + (if (.restart_needed | length) > 0 then "; restart MariaDB for the rest: sudo mario tune apply --restart" else "" end)) else "not tuned yet: sudo mario tune apply" end' <<<"$tune")"
     line Firewall "$(bash "$SHARE/mario-firewall" status | jq -r 'if .enabled then (if .open then "on, open to any address because a database is" elif .networks == [] then "on, only this server gets in" else "on, for " + (.networks | length | tostring) + (if (.networks | length) == 1 then " address or network" else " addresses and networks" end) end) else "off (sudo mario firewall on)" end')"
     line Disk "$(df -h --output=avail,size "$(mariadb --protocol=socket -u root -N -B -e 'SELECT @@datadir' 2>/dev/null || echo /)" | tail -n1 | awk '{print $1 " free of " $2}')"
@@ -67,6 +69,7 @@ case "$command" in
     update) exec bash "$SHARE/mario-update" "$@" ;;
     domains) exec bash "$SHARE/mario-domains" "$@" ;;
     firewall) exec bash "$SHARE/mario-firewall" "$@" ;;
+    workers) exec bash "$SHARE/mario-workers" "$@" ;;
     tune) exec python3 "$SHARE/mario-tune" "$@" ;;
     version|--version|-V) cat "$SHARE/VERSION" ;;
     help|--help|-h) usage ;;

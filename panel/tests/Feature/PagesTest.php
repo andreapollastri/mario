@@ -9,6 +9,7 @@ use App\Browser\RowKey;
 use App\Models\Connection;
 use App\Models\Database;
 use App\Models\Sync;
+use App\Models\Task;
 use App\Models\User;
 use App\Tasks\Tasks;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -80,18 +81,18 @@ class PagesTest extends TestCase
         Sync::query()->create(['database_id' => $this->shop->id, 'connection_id' => $server->id, 'direction' => 'import', 'remote_database' => 'mt_x', 'interval_minutes' => 60, 'enabled' => true, 'next_run_at' => now()]);
 
         foreach ([
-            '/dashboard', '/dashboard?range=30d', '/databases', '/databases/new', '/mirrors/new', "/mirrors/new?connection={$server->id}", ...$this->databasePages(),
+            '/dashboard', '/dashboard?range=30d', '/databases', '/databases/new', '/mirrors', '/mirrors/new', '/mirrors/new?connection=here', "/mirrors/new?connection={$server->id}", ...$this->databasePages(),
             '/databases/mt_shop/tables/customers/new', "/databases/mt_shop/tables/customers/new?from={$key}", "/databases/mt_shop/tables/customers/edit?key={$key}",
             '/databases/mt_shop/tables/customers/structure?column=email',
             '/databases/mt_shop/sql', '/databases/mt_shop/access', '/databases/mt_shop/backups', '/databases/mt_shop/mirror', '/databases/mt_shop/anonymization',
             '/databases/mt_shop/anonymization?table=orders', '/databases/mt_shop/settings',
             '/databases/mt_mirror', '/databases/mt_mirror/tables', '/databases/mt_mirror/tables/customers', '/databases/mt_mirror/mirror', '/databases/mt_mirror/settings', '/databases/mt_mirror/connect', '/databases/mt_mirror/anonymization',
-            '/backups', '/backups?database=mt_shop', "/backups/{$backup}", '/db-users', "/db-users/{$app->name}", '/tasks', '/tasks?kind=backup', '/tasks/1',
-            '/transfers', '/transfers/new', "/transfers/new?connection={$server->id}", "/transfers/new?connection={$server->id}&direction=export",
-            '/connections', '/connections/new', '/connections/new?provider=aws', '/connections/new?provider=sftp', "/connections/{$server->id}", "/connections/{$space->id}",
+            '/backups', '/backups/history', '/backups/history?database=mt_shop', '/backups/destinations', "/backups/{$backup}", '/db-users', "/db-users/{$app->name}", '/tasks', '/tasks?kind=backup', '/tasks?group=mirrors&state=failed', '/tasks/1',
+            '/transfers', '/transfers/servers', '/transfers/new', "/transfers/new?connection={$server->id}", "/transfers/new?connection={$server->id}&direction=export",
+            '/connections/new', '/connections/new?provider=aws', '/connections/new?provider=sftp', "/connections/{$server->id}", "/connections/{$space->id}",
             '/settings', '/settings?section=security', '/settings?section=tokens', '/settings/users', '/settings/users/new', '/settings/users/'.$this->member('editor')->id,
             ...$this->monitorPages(), ...$this->monitorTools(),
-            '/monitor', '/monitor?range=30d', '/monitor/problems', '/monitor/problems?group=security&state=ignored', '/monitor/slow-queries', '/monitor/live', '/monitor/sign-ins', '/monitor/log', '/monitor/log?q=error', '/monitor/settings',
+            '/monitor', '/monitor?range=30d', '/monitor/problems', '/monitor/problems?group=security&state=ignored', '/monitor/slow-queries', '/monitor/live', '/monitor/sign-ins', '/monitor/log', '/monitor/log?q=error', '/monitor/settings', '/monitor/performance',
             '/settings/notifications', '/settings/notifications?tab=panel', '/settings/email', '/settings/domains', '/updates', '/audit-log', '/settings/sso', '/notifications',
         ] as $page) {
             $response = $this->actingAs($this->admin)->withSession(['auth.password_confirmed_at' => time()])->get($page);
@@ -104,7 +105,7 @@ class PagesTest extends TestCase
         $key = RowKey::encode(['id' => 1]);
         $editor = ['/databases/mt_shop/tables/customers/new', "/databases/mt_shop/tables/customers/edit?key={$key}"];
         $manager = ['/databases/mt_shop/access', '/databases/mt_shop/backups', '/databases/mt_shop/mirror', '/databases/mt_shop/anonymization', '/databases/mt_shop/settings', '/db-users', ...$this->monitorTools()];
-        $admin = ['/databases/new', '/mirrors/new', '/backups', '/transfers', '/connections', '/settings/users', '/updates', '/settings/domains', '/monitor', '/monitor/problems', '/monitor/live', '/monitor/log', '/monitor/settings'];
+        $admin = ['/databases/new', '/mirrors', '/mirrors/new', '/backups', '/backups/history', '/backups/destinations', '/transfers', '/transfers/servers', '/connections', '/settings/users', '/updates', '/settings/domains', '/monitor', '/monitor/problems', '/monitor/live', '/monitor/log', '/monitor/settings'];
         $viewer = ['/databases/mt_shop/sql', ...$this->monitorPages()];
         $always = ['/dashboard', '/dashboard?range=7d', '/databases', '/tasks', '/notifications', '/settings', '/settings?section=tokens'];
 
@@ -152,7 +153,9 @@ class PagesTest extends TestCase
             $this->actingAs($user)->get($page)->assertOk()->assertDontSee($email);
         }
         $this->actingAs($user)->get('/databases/mt_shop/tables/customers?filter[0][c]=email&filter[0][o]=eq&filter[0][v]='.urlencode($email))->assertDontSee($email.'</');
-        foreach (['/databases/mt_shop/tables/customers/export?format=csv', '/databases/mt_shop/export'] as $file) {
+        // Asked for as it is, the file of the whole database has personal data replaced all the same.
+        $this->actingAs($user)->post('/databases/mt_shop/export')->assertRedirect('/tasks/'.($id = Task::query()->where('kind', 'download')->sole()->id));
+        foreach (['/databases/mt_shop/tables/customers/export?format=csv', "/tasks/{$id}/download"] as $file) {
             $body = $this->actingAs($user)->get($file)->assertOk()->streamedContent();
             $body = str_starts_with($body, "\x1f\x8b") ? gzdecode($body) : $body;
             $this->assertStringContainsString('customers', $file.$body);

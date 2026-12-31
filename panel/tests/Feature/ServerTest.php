@@ -9,7 +9,6 @@ use App\Models\User;
 use App\Services\MarioFirewall;
 use App\Services\MarioTuning;
 use App\Services\MarioUpdates;
-use App\Tasks\Launcher;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Process\PendingProcess;
 use Illuminate\Support\Facades\DB;
@@ -188,22 +187,6 @@ class ServerTest extends TestCase
         // A recording only listens.
         Task::query()->forceCreate(['input' => [], 'kind' => 'record', 'database_id' => $database->id, 'database_name' => 'shop', 'status' => Task::RUNNING, 'heartbeat_at' => now(), 'started_at' => now()]);
         $this->artisan('mario:idle')->assertSuccessful();
-    }
-
-    public function test_nothing_starts_during_maintenance(): void
-    {
-        config(['mario.tasks.inline' => false]);
-        Process::fake();
-        $database = Database::query()->create(['name' => 'shop']);
-        $task = Task::query()->forceCreate(['input' => [], 'kind' => 'backup', 'database_id' => $database->id, 'database_name' => 'shop', 'status' => Task::PENDING]);
-
-        $this->artisan('down');
-        try {
-            app(Launcher::class)->drain();
-            $this->assertNull($task->refresh()->launched_at);
-        } finally {
-            $this->artisan('up');
-        }
     }
 
     public function test_the_update_of_mariadb(): void

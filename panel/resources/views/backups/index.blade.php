@@ -1,114 +1,82 @@
-@extends('layouts.app')
+@extends('layouts.backups', ['section' => 'overview'])
 
 @use('App\Support\Format')
 @use('App\Support\RuleSchedule')
 
-@section('title', 'Backups — '.config('app.name'))
-@section('crumbs')<span>Backups</span>@endsection
+@section('sub', 'Which databases could be brought back today, and which could not.')
 
-@section('content')
-@include('partials.copy-nav')
+@section('backups')
 @php
-    $scheduled = $databases->filter(fn ($db) => $db->plan?->enabled);
     $zone = config('app.timezone');
-    $usage = $scheduled->countBy(fn ($db) => $db->plan->connection_id ?? 0);
+    $safe = $rows->whereIn('state', ['ok', 'first'])->count();
+    $wrong = $rows->whereIn('state', ['broken', 'failing', 'none'])->count();
+    $last = $rows->pluck('last')->filter()->max('created_at');
+    $next = $rows->pluck('next')->filter()->min();
 @endphp
-<div class="page-head">
-    <div>
-        <h1 class="page-title">Backups</h1>
-        <p class="page-sub">Choose a database, set the backup frequency and select a storage destination.</p>
-    </div>
-    <div class="page-actions">
-        <a class="btn" href="#history">Backup history</a>
-        <a class="btn btn-primary" href="#destinations">S3 &amp; SFTP destinations</a>
-    </div>
+@include('partials.running')
+
+@if ($rows->isEmpty())
+    <section class="card empty">
+        <h3>No databases to back up</h3>
+        <p>Create a database, or import one from another server. Mirrors keep a history of their own.</p>
+        <a class="btn btn-primary" href="{{ route('databases.create') }}">New database</a>
+        <a class="btn" href="{{ route('transfers.create') }}">Import a database</a>
+    </section>
+@else
+<div class="stat-tiles">
+    <div class="stat-tile"><span>On a schedule</span><strong>{{ $safe }} of {{ $rows->count() }}</strong><small>{{ $safe === $rows->count() ? 'every database' : ($wrong > 0 ? Format::many($wrong, 'database needs', 'databases need').' you' : 'the others by hand') }}</small></div>
+    <div class="stat-tile"><span>Last copy</span><strong>{{ $last?->diffForHumans(short: true) ?? 'none yet' }}</strong><small>{{ $last?->timezone($zone)->format('M j, H:i') ?? 'the first one makes the difference' }}</small></div>
+    <div class="stat-tile"><span>Next one</span><strong>{{ $next?->timezone($zone)->format('H:i') ?? '—' }}</strong><small>{{ $next ? $next->diffForHumans() : 'nothing is scheduled' }}</small></div>
+    <a class="stat-tile" href="{{ route('backups.history') }}"><span>On this server</span><strong>{{ Format::bytes($used) }}</strong><small>{{ Format::many($copies, 'copy', 'copies') }} in all</small></a>
 </div>
 
-<section class="card backup-section" id="schedules">
+<section class="card card-flush" id="schedules">
     <div class="card-head">
-        <h2>Automatic backups <span class="count">{{ $scheduled->count() }} of {{ $databases->count() }} enabled</span></h2>
-        @if ($databases->count() > 5)
-            <input type="search" class="input-sm" data-filter-list="#schedule-list" placeholder="Find a database" aria-label="Find a database">
-        @endif
+        <h2>Databases</h2>
+        @if ($rows->count() > 5)<input type="search" class="input-sm" data-filter-list="#protection" placeholder="Find a database" aria-label="Find a database">@endif
     </div>
-    @if ($databases->isEmpty())
-        <div class="empty">
-            <h3>No databases to schedule</h3>
-            <p>Create a database or import one from another server. Mirrors keep copies on their own schedule.</p>
-            <a class="btn btn-primary" href="{{ route('databases.create') }}">New database</a>
-            <a class="btn" href="{{ route('transfers.create') }}">Import database</a>
-        </div>
-    @else
-        <div id="schedule-list" class="schedule-list">
-            @foreach ($databases as $db)
-                @php
-                    $plan = $db->plan;
-                    $remote = $plan?->remote;
-                @endphp
-                <a class="schedule-item fact-link" href="{{ route('databases.backups', $db) }}#schedule" data-filter-value="{{ $db->name }}">
-                    <span><strong>{{ $db->name }}</strong>
-                        @if ($plan?->enabled)
-                            <small>Next {{ $plan->next()?->timezone($zone)->format('M j, H:i') }} {{ $zone }}</small>
-                        @endif
-                    </span>
-                    @if ($plan?->enabled)
-                        <span>@foreach ($plan->rules as $rule)<span class="schedule-time">{{ ucfirst(RuleSchedule::describe($rule)) }}</span>@endforeach</span>
-                        <span>{{ $remote?->name ?? 'This server only' }}
-                            @if ($remote)
-                                <small>{{ $remote->providerLabel() }}{{ $plan->keep_local ? ' + local' : '' }}</small>
-                                @if ($remote->reachable() === false)<span class="badge badge-danger">Check failed</span>@endif
-                            @endif
-                        </span>
+    <ul class="protection" id="protection">
+        @foreach ($rows as $row)
+            @php($plan = $row['database']->plan)
+            <li class="protection-row" data-filter-value="{{ $row['database']->name }}">
+                <div class="protection-name">
+                    <a href="{{ route('databases.backups', $row['database']) }}">{{ $row['database']->name }}</a>
+                    <span class="badge {{ $row['badge'] }}">{{ $row['label'] }}</span>
+                </div>
+                <div>
+                    @if ($row['last'])
+                        <span>Last copy <a href="{{ route('backups.show', $row['last']) }}" title="{{ $row['last']->created_at?->timezone($zone)->format('M j, Y H:i') }}">{{ $row['last']->created_at?->diffForHumans() }}</a></span>
+                        <small>{{ Format::bytes($row['last']->size) }}{{ $row['last']->isRemote() ? ', also at '.($row['last']->remote->name ?? 'its destination') : ', on this server only' }}</small>
                     @else
-                        <span><span class="badge badge-warn">{{ $plan ? 'Paused' : 'No schedule' }}</span></span>
-                        <span class="muted text-sm">Manual backups only</span>
+                        <span>Never copied</span><small>If it is lost, it is gone</small>
                     @endif
-                    <span class="btn btn-sm">{{ $plan ? 'Edit schedule' : 'Set schedule' }}</span>
-                </a>
-            @endforeach
-            <p class="muted text-sm">No matching databases.</p>
-        </div>
-    @endif
+                </div>
+                <div>
+                    @if ($plan?->enabled)
+                        <span>{{ ucfirst(implode(', ', array_map(RuleSchedule::describe(...), $plan->rules))) }}</span>
+                        <small>{{ $row['next'] ? 'Next '.$row['next']->diffForHumans() : '' }}{{ $plan->remote ? ' · to '.$plan->remote->name : '' }}</small>
+                    @else
+                        <span class="muted">By hand only</span>
+                    @endif
+                </div>
+                <div class="actions">
+                    <form method="POST" action="{{ route('backups.store', $row['database']) }}" class="inline-form">@csrf @if ($plan?->connection_id)<input type="hidden" name="connection_id" value="{{ $plan->connection_id }}">@endif<button type="submit" class="btn btn-sm">Back up now</button></form>
+                    <a class="btn btn-sm {{ $plan ? '' : 'btn-primary' }}" href="{{ route('databases.backups', $row['database']) }}#schedule">{{ $plan ? 'Schedule' : 'Set a schedule' }}</a>
+                </div>
+                @if ($row['problem'])
+                    <p class="protection-problem">{{ $row['problem'] }} @if ($row['task'])<a href="{{ route('tasks.show', $row['task']) }}">Details</a>@endif</p>
+                @endif
+            </li>
+        @endforeach
+    </ul>
 </section>
+@endif
 
-<section class="card backup-section" id="destinations">
-    <div class="card-head">
-        <h2>Backup destinations</h2>
-        @include('backups.add-destination')
-    </div>
-    <p class="card-sub">Add and check a destination, then select it in a <a href="#schedules">database schedule</a>. S3 includes compatible providers such as Johnny, Cloudflare R2 and MinIO.</p>
-    @foreach ($destinations as $destination)
-        <a class="fact-row fact-link" href="{{ route('connections.show', $destination) }}">
-            <span><strong>{{ $destination->name }}</strong><small>{{ $destination->providerLabel() }} · {{ Format::many($usage->get($destination->id, 0), 'active schedule') }}</small></span>
-            @if ($destination->reachable() === null)
-                <span class="badge badge-muted">Not checked</span>
-            @elseif ($destination->reachable())
-                <span class="badge badge-ok">Check passed</span>
-            @else
-                <span class="badge badge-danger">Check failed</span>
-            @endif
-        </a>
-    @endforeach
-    <div class="fact-row"><span><strong>This server</strong><small>{{ $root }}</small></span><span class="muted text-sm">{{ Format::bytes($used) }} used</span></div>
-</section>
-
-<section class="card card-flush backup-section" id="history">
-    <div class="card-head">
-        <h2>Backup history <span class="count">{{ $backups->total() }}</span></h2>
-        @if ($names->count() > 1 || $name)
-            <form method="GET" action="{{ route('backups.index') }}#history" class="inline-form">
-                <select name="database" class="input-sm" aria-label="Filter backup history by database" data-submit-on-change>
-                    <option value="">Every database</option>
-                    @foreach ($names as $option)<option value="{{ $option }}" @selected($option === $name)>{{ $option }}</option>@endforeach
-                </select>
-                <noscript><button class="btn btn-sm">Show</button></noscript>
-            </form>
-        @endif
-    </div>
-    @if ($backups->isEmpty())
-        <div class="empty"><h3>No backups yet</h3><p>Open a <a href="#schedules">database</a> to schedule backups or choose Back up now for a single copy.</p></div>
-    @else
-        @include('databases.partials.copies', ['showDatabase' => true])
-    @endif
-</section>
+@include('partials.how', ['title' => 'How backups work', 'steps' => [
+    'A copy is made' => 'Mario writes the whole database, with its views and routines, in one compressed file. Applications keep working meanwhile.',
+    'It is tried, if you want' => 'With the restore test on, the copy is loaded in a temporary database and its rows are counted. A copy that does not restore says so.',
+    'It leaves the server' => 'With a destination, the file also goes to an S3 bucket or an SFTP server: it is still there if this server is not.',
+    'It goes when its time is up' => 'Each frequency keeps its copies for as long as you say. The last scheduled copy of a database never expires.',
+    'You take it back' => 'Restore everything, or only some tables, over the database or in a new one. What was there is copied first.',
+], 'note' => 'What fails on a schedule is tried again after 10 and after 30 minutes, then you are told.'])
 @endsection

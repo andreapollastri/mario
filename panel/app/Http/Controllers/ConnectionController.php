@@ -2,11 +2,11 @@
 
 namespace App\Http\Controllers;
 
-use App\Copies\Backups;
 use App\Copies\ConnectionInput;
 use App\Copies\Connections;
 use App\Models\Connection;
 use App\Support\Providers;
+use App\Tasks\Tasks;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -18,9 +18,10 @@ class ConnectionController extends Controller
 {
     public function __construct(private Connections $connections) {}
 
-    public function index(): View
+    /** Servers are with the transfers, destinations with the backups: links people kept still work. */
+    public function index(): RedirectResponse
     {
-        return view('connections.index', ['connections' => Connection::query()->orderBy('name')->get()->groupBy(fn (Connection $connection): string => $connection->isServer() ? 'servers' : 'destinations')]);
+        return redirect()->route('transfers.servers');
     }
 
     public function create(Request $request): View
@@ -56,19 +57,18 @@ class ConnectionController extends Controller
     }
 
     /** Find the copies that are at a destination already: after moving to a new server. */
-    public function discover(Connection $connection, Backups $backups): RedirectResponse
+    public function discover(Request $request, Connection $connection, Tasks $tasks): RedirectResponse
     {
         abort_if($connection->isServer(), 422);
-        $found = $backups->discover($connection);
 
-        return redirect()->route('backups.index')->with('status', $found === 0 ? "No new copies at {$connection->name}." : "Found {$found} ".($found === 1 ? 'copy' : 'copies')." at {$connection->name}.");
+        return redirect()->route('tasks.show', $tasks->discover($connection, $request->user()));
     }
 
     public function destroy(Connection $connection): RedirectResponse
     {
         $this->connections->delete($connection);
 
-        return redirect()->route('connections.index')->with('status', "{$connection->name} is deleted. What is there stays there.");
+        return redirect()->route($connection->isServer() ? 'transfers.servers' : 'backups.destinations')->with('status', "{$connection->name} is deleted. What is there stays there.");
     }
 
     private function checked(Connection $connection): RedirectResponse

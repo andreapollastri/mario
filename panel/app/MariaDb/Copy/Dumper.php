@@ -3,6 +3,7 @@
 namespace App\MariaDb\Copy;
 
 use App\Anonymize\Anonymizer;
+use App\Copies\BackupStore;
 use App\MariaDb\EngineException;
 use App\MariaDb\Sql;
 use PDO;
@@ -22,7 +23,7 @@ class Dumper
      */
     public function dump(Endpoint $source, string $path, ?callable $progress = null, ?Anonymizer $anonymizer = null): DumpFile
     {
-        $partial = $path.'.part';
+        $partial = $path.BackupStore::PARTIAL;
 
         try {
             $writer = new DumpWriter($partial);

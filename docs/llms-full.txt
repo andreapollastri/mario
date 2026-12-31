@@ -1,4 +1,4 @@
-# Mario 1.0.2 — the documentation
+# Mario 1.1.0 — the documentation
 
 Source: https://mario.web.ap.it/
 
@@ -216,7 +216,7 @@ Databases/api/databasesCreate, provision, duplicate, change, delete; usage; the 
 Database users/api/db-usersCreate, scopes, limits, lock, password
 Copies/api/databases/{name}/backups, /api/backupsMake, schedule, upload, download, restore, try, send elsewhere
 Mirrors/api/mirrorsMake, refresh, schedule, accept
-Data/api/databases/{name}/tables, …/query, …/exportStructure, rows, SQL, exports, anonymization rules
+Data/api/databases/{name}/tables, …/query, …/export, …/exportsStructure, rows, SQL, exports on the spot or in the background, anonymization rules
 Monitor/api/databases/{name}/problems, …/slow-queries, …/recordings, /api/serverProblems, checkups, slow queries, recordings, who is connected, limits, metrics
 Transfers/api/transfers, /api/syncs, /api/connectionsImports, exports, the ones that repeat, other servers and storage
 People/api/usersAccounts of the panel and their databases
@@ -261,21 +261,36 @@ URL: https://mario.web.ap.it/docs/backups/
 
 Scheduled MariaDB backups with retention by rule, sent to S3 or SFTP, each one restored to prove it works; restore a whole database, some tables, or into a new one; download and upload dumps.
 
+Which databases are safe
+
+Backups in the top bar, for admins, has one line for each database. What needs you comes first.
+
+It saysWhat it means
+ProtectedIt has a schedule, and its last copy went well
+First one comingIt has a schedule that has not run yet
+No schedule, Schedule pausedThere is a copy, and nothing makes the next one
+Not sent yetThe last copy is here, and did not reach its destination
+No backupsIf it is lost, it is gone
+Last backup failedWith the reason. The copies of before are still there
+Does not restoreThe last copy was tried, and did not load as it should
+
+History has every copy of every database, those of deleted databases included. Destinations are the S3 buckets and SFTP servers copies can go to.
+
 Schedule a database backup
 
-For example, to send a copy of shop to an S3 bucket every six hours and keep it there for 30 days, follow these steps.
+For example, to send a copy of shop to an S3 bucket every six hours and keep it there for 30 days:
 
- As an admin, open Backups → S3 & SFTP destinations. Choose Add S3 bucket or Add SFTP server, enter the connection details and click Add and check. Skip this step if the destination already exists.
+ As an admin, open Backups → Destinations, choose Add an S3 bucket or Add an SFTP server, and fill in the form. Mario tries it at once. Skip this step if the destination is already there.
 
- Under Automatic backups, find shop and choose Set schedule or Edit schedule. Check Enable scheduled backups.
+ In Backups → Databases, choose Set a schedule next to shop. It opens the Backups tab of the database.
 
- Select the destination and set Remote retention to 30 days. Choose whether to keep a local copy too.
+ 1. When? Choose Every 6 hours, 00:15, and keep it here for 7 days. It runs at 00:15, 06:15, 12:15 and 18:15, in the time zone shown on the form.
 
- Choose Every 6 hours, enter 00:15 and set local retention to 7 days. The four daily runs are at 00:15, 06:15, 12:15 and 18:15 in the time zone shown on the form.
+ 2. Where else? Choose the destination and keep it there for 30 days. Untick Keep it on this server too if you do not want a copy here.
 
- Optionally enable the restore test, then click Save schedule. Check the next run under Automatic backups. Open Activity for progress or Backup history to see where each copy was stored.
+ 3. Does it restore? Tick Try every scheduled copy, then Save the schedule.
 
-For local backups only, choose This server only. Database managers can edit the frequency from the database’s Backups tab. Admins choose the remote destination.
+The card at the top of the tab then says when the last copy was made, when the next one comes and where it goes. The managers of a database can change when it is copied; admins choose the destination.
 
 Up to six rules for each database, each with its own retention. When two fall together, one copy is made and kept for the longer time.
 
@@ -290,14 +305,14 @@ Back up now makes one on the spot, with a note, kept until you delete it or for 
 
 Elsewhere: S3 and SFTP
 
-Each schedule can use one remote destination. Leaving remote retention blank sets no automatic expiry there. When you clear Keep a local copy too, Mario removes the local file only after a successful upload.
+Each schedule can use one remote destination. Leave Keep it there for empty to keep the copies for good. Without Keep it on this server too, the file here goes only once it has arrived there.
 
 DestinationNotes
 Amazon S3, Cloudflare R2, DigitalOcean Spaces, Backblaze B2, Wasabi, Hetzner, Scaleway, MinIOPick the provider and the form fills in the endpoint. Any other S3-compatible storage works too.
 JohnnyYour own S3: its URL and one access key. With a mirrored bucket there, not even who gets into this server can erase the copies.
 SFTP serverA password or a private key. The key of the server is remembered the first time and checked from then on.
 
-Files are named shop/shop-20260401-030000-x7Kq.sql.gz. Check it writes, reads and deletes a small file there. Find copies there looks for copies this panel does not know: how you get everything back on a new server.
+Files are named shop/shop-20260401-030000-x7Kq.sql.gz. Try it writes, reads and deletes a small file there. Find copies there looks for copies this panel does not know: how you get everything back on a new server.
 
 A copy that cannot be sent stays on the server whatever the schedule says, and you are told; send it again from its page.
 
@@ -307,7 +322,7 @@ Give a destination a password when you add it, and the copies are encrypted on t
 
 Tried, not assumed
 
-With Test each scheduled backup, each one is restored into an empty database, its tables and rows are counted, and it is thrown away. The list says when. Any copy can be tried from its page, one downloaded back from S3 included. The checkup points out databases whose copies were never tried, are too old, or live only on this server.
+With Try every scheduled copy, each one is restored into an empty database, its tables and rows are counted, and it is thrown away. The list says when. Any copy can be tried from its page with Test restore, one that is only on S3 included. The checkup points out databases whose copies were never tried, are too old, or live only on this server.
 
 Restore
 
@@ -319,13 +334,17 @@ The managers of a database can do both on it. Applications keep their connection
 
 Download and upload
 
-Download gives you a normal .sql.gz: zcat shop.sql.gz | mariadb shop restores it anywhere, without Mario. Upload a dump takes a .sql, .sql.gz or .zip from mariadb-dump, mysqldump or another panel, up to 20 GB, in pieces, from the browser or the API. It becomes a copy like the others: nothing changes until you restore it. To replace a database with it in one step, import it.
+Download gives you a normal .sql.gz, fetched back first if it is only at its destination: zcat shop.sql.gz | mariadb shop restores it anywhere, without Mario. Upload a dump takes a .sql, .sql.gz or .zip from mariadb-dump, mysqldump or another panel, up to 20 GB, in pieces, from the browser or the API. It becomes a copy like the others: nothing changes until you restore it. To replace a database with it in one step, import it.
 
  A dump is a list of SQL statements, and an uploaded one could hold anything. It is loaded with an account that can touch one database only, and statements that point elsewhere — USE, CREATE DATABASE, DEFINERs of other users — are left out.
 
+When a copy fails
+
+A scheduled one is tried again after 10 and after 30 minutes; then you are told, and Backups shows the reason next to the database. The copies of before are not touched, and the last good one is never removed because its time is up. See Work in the background.
+
 Space
 
-Copies are compressed as they are written. A run that would leave less than 512 MB free on the disk is refused, and you are told, rather than taking MariaDB down with it. Backups in the top bar lists all of them, those of deleted databases included.
+Copies are compressed as they are written. A run that would leave less than 512 MB free on the disk is refused, and you are told, rather than taking MariaDB down with it. Backups → Destinations says how much room copies take here.
 
 ---
 
@@ -333,12 +352,12 @@ Copies are compressed as they are written. A run that would leave less than 512 
 
 URL: https://mario.web.ap.it/docs/cli/
 
-Reference of the mario command on the server: status, admins, API tokens, account sync, checkup, updates of Mario, MariaDB and Ubuntu, domains, tuning and firewall.
+Reference of the mario command on the server: status, admins, API tokens, account sync, checkup, updates of Mario, MariaDB and Ubuntu, workers, domains, tuning and firewall.
 
 Every day
 
 CommandWhat it does
-sudo mario statusMariaDB, the panel, the domains, the certificate, the updates, at a glance
+sudo mario statusMariaDB, the panel, the workers, the domains, the certificate, the updates, at a glance
 sudo mario admin EMAILAn admin of the panel, or a new password for one: it is asked, and made when left empty
 sudo mario token EMAIL …An API token: --name=NAME, --read-only, --from=ADDRESS, --database=NAME, --per-minute=N, --days=N
 sudo mario syncPuts the accounts of MariaDB as the panel wants them
@@ -359,6 +378,15 @@ sudo mario update statusThe last check and the last run
 sudo mario update ensureThe install steps of this build, again: repairs a server somebody changed by hand
 
 More in Updates.
+
+Workers
+
+Terminal
+sudo mario workers
+sudo mario workers restart
+sudo mario workers set 3
+
+What takes time — copies, restores, mirrors, transfers — is done by workers. The first line says whether they run and what waits for them; restart lets each one finish its task first; set says how many tasks run at the same time, from 1 to 8.
 
 Domains
 
@@ -418,7 +446,7 @@ MARIO_BACKUPS_PATH/var/lib/mario/backupsWhere copies are kept: another disk is a
 MARIO_BACKUPS_MIN_FREE512 MB, in bytesA copy that would leave less than this is refused
 MARIO_BACKUPS_GZIP_LEVEL51 is faster, 9 is smaller
 MARIO_MAX_UPLOAD20 GB, in bytesThe largest dump that can be uploaded
-MARIO_TASK_CONCURRENCY2Copies, restores and transfers at the same time
+MARIO_TASK_CONCURRENCY2Copies, restores and transfers at the same time. Set it in Settings → Background work or with mario workers set, which start the workers too
 MARIO_TASKS_KEEP_DAYS30How long Activity remembers
 MARIO_QUERY_SECONDS, MARIO_QUERY_ROWS30, 1000The limits of the SQL console
 MARIO_EXPORT_BYTES1 GB, in bytesAbove it, a database is downloaded through a copy
@@ -439,6 +467,7 @@ PathWhatYours?
 /etc/mysql/mario/The certificate of MariaDBNo
 /etc/caddy/mario.caddyThe sites of the panel and of the databaseOnce you change it, Mario leaves it alone
 /etc/cron.d/mario, /etc/sudoers.d/mario-panelWhat runs by itself, what the panel may startNo
+/etc/supervisor/conf.d/mario.confThe workersNo
 /etc/sysctl.d/60-mario.conf, /var/lib/mario-swap/Kernel settings and swapNo
 /var/lib/mariadbThe databasesMariaDB’s
 /var/lib/mario/The panel’s data and the copiesBack it up
@@ -447,8 +476,9 @@ PathWhatYours?
 Logs
 
 LogOf
-/var/log/mariadb/error.logMariaDB; also in Monitor → Error log
+/var/log/mariadb/error.logMariaDB; also in Monitor → Logs
 /opt/mario/panel/storage/logs/The panel
+/var/log/supervisor/mario-*.logThe workers. What each task said is in Activity
 /var/log/mario-update.log, mario-domains.log, mario-packages.logUpdates, domains, Ubuntu’s packages
 journalctl -u mario-tuneTuning and swap
 
@@ -456,7 +486,7 @@ Move to another server
 
  Install Mario on the new one.
 
- Add the S3 or SFTP destination of the old one (Transfers → Connections) and Find copies there, or add the old server as a MariaDB connection.
+ Add the S3 or SFTP destination of the old one (Backups → Destinations) and Find copies there, or add the old server in Transfers → Servers.
 
  Restore or import each database, and create its users again: passwords do not travel with a copy.
 
@@ -581,7 +611,7 @@ Rows are changed by editors and managers. A table needs a primary key, or a uniq
 
 CSV in, CSV out
 
-Export downloads what the filters show, as CSV, JSON or SQL — or without personal data. The whole database is an .sql.gz file from the Export menu of the Data tab. Import CSV reads a file up to 64 MB whose first line names the columns: all the rows go in, or none. Rows whose key is there already stop the import, or are changed: you choose.
+Export downloads what the filters show, as CSV, JSON or SQL — or without personal data. The whole database is an .sql.gz file from the Export menu of the Data tab: it is written in the background, and waits for you in Activity for a day. Import CSV reads a file up to 64 MB whose first line names the columns: all the rows go in, or none. Rows whose key is there already stop the import, or are changed: you choose.
 
 Structure
 
@@ -838,7 +868,7 @@ MariaDB already refuses who is not listed. The firewall makes sure they do not e
 
 Those who keep trying
 
-An address with 100 refused sign-ins between yesterday and today is blocked, and let in again once those days have passed. The number is in Monitor → Limits and alerts; empty, nobody is blocked. An address that is in a list is never blocked: it is an application with an old password, and you are told.
+An address with 100 refused sign-ins between yesterday and today is blocked, and let in again once those days have passed. The number is in Monitor → Settings → Limits and alerts; empty, nobody is blocked. An address that is in a list is never blocked: it is an application with an old password, and you are told.
 
 On, off, and what is open
 
@@ -847,7 +877,7 @@ sudo mario firewall status
 sudo mario firewall off
 sudo mario firewall on
 
-Also from Monitor → Limits and alerts, which says what is open. It is on after the installation, unless you asked for --no-firewall.
+Also from Monitor → Settings → Limits and alerts, which says what is open. It is on after the installation, unless you asked for --no-firewall.
 
 With other firewalls
 
@@ -869,7 +899,7 @@ URL: https://mario.web.ap.it/
 
 Turn an Ubuntu server into a MariaDB server you can hand out: databases and users by IP address, tested backups to S3 and SFTP, mirrors, anonymized copies, a monitor that finds N+1 queries, automatic tuning and updates. Open source.
 
-v1.0.2New: change values right in the rows of a table
+v1.1.0New: change values right in the rows of a table
  Your own MariaDBthat looks after itself.
 
  Mario turns an Ubuntu server into a database server you can hand out: databases and users from a clean panel or an API, open only to the addresses you list; copies that were tried, mirrors, data without the people in it; and a monitor that tells you which query to fix, and how.
@@ -1275,14 +1305,16 @@ applications ──TLS──▶ :3306 nftables: only the listed addresses
  └─▶ MariaDB 11.8 # users exist only from those addresses
  ▲ local socket
 browser, API ──TLS──▶ :443 Caddy ─▶ PHP-FPM ─▶ the panel (Laravel)
- ├─▶ mariadb-dump, mariadb, rclone # copies, mirrors, transfers
+ ├─▶ a queue # copies, mirrors, transfers, exports
  └─▶ sudo mario … # a few exact commands, as root
-cron, systemd ──────▶ mario update · mario tune · mario domains certificate
+Supervisor ─────────▶ workers ─▶ the queue ─▶ mariadb-dump, mariadb, rclone
+cron, systemd ──────▶ the schedule · mario update · mario tune · mario domains certificate
 
 PieceWhat it does
 MariaDBFrom Ubuntu’s archive, long-term release. Applications connect to it with their own drivers: nothing of Mario is on that path, and a panel that is down changes nothing for them.
 CaddyGets and renews the Let’s Encrypt certificates, serves the panel, and hands MariaDB the certificate of its name.
 The panelA Laravel application with its own data in SQLite, away from the databases it manages. It signs in to MariaDB over the local socket.
+The workersDo what takes time, away from the pages: PHP processes that take tasks from a queue. Supervisor keeps them running.
 The mario toolsWhat needs root: updates, domains, tuning, the firewall. The panel may start exactly those commands, listed one by one in /etc/sudoers.d/mario-panel.
 
 How access is enforced
@@ -1295,7 +1327,25 @@ People of the panel never use those accounts. When somebody browses a database, 
 
 Work in the background
 
-Copies, restores, mirrors, transfers and recordings are tasks: each one is a process of its own, started by the panel or by the scheduler that cron runs every minute. There is no queue worker to keep alive. Two run at the same time, the others wait; Activity shows them, with what they said and how long they took.
+Copies, restores, mirrors, imports, exports, duplicates and recordings are tasks. A click, the API or the schedule puts a task in a queue, and a worker takes it from there. The page never does the work: close it, and the task goes on.
+
+Activity saysWhat it means
+WaitingIt says what for: a free worker, another task on the same database, or the time of the next attempt
+RunningWhich step it is at, and how much it has done. You can stop it: what was half done is thrown away
+DoneWhat came out of it: rows, size, where the copy went
+FailedWhy, in one sentence, with the log below. Try again starts a new one with the same choices
+
+ Two at the same time, and the others wait. Settings → Background work changes that, from one to eight; servers with less than 1.2 GB of memory start with one.
+
+ One at a time on each database, in the order they were asked for: nothing is copied while it is being replaced. A mirror waits for its source too.
+
+ What fails on a schedule is tried again after 10 and after 30 minutes, unless its next run comes first. After the third time you are told.
+
+ If the server restarts in the middle of a task, the task says so within seconds, its half file is removed, and the next one starts. After an update of Mario, each worker finishes its task and starts again with the new version.
+
+ Recordings and checkups have a worker of their own, so they never wait for a long copy.
+
+The queue is a table in the panel’s own database: there is no Redis to look after. On the server, sudo mario workers says how they are.
 
 What happens at night
 
@@ -1337,7 +1387,7 @@ The limits of a database apply to its applications, not to Mario’s own copies 
 
 The server
 
-Monitor → Limits and alerts, for admins. The number of connections follows the memory of the server unless you set it here.
+Monitor → Settings → Limits and alerts, for admins. The number of connections follows the memory of the server unless you set it here.
 
 When you are told
 
@@ -1418,6 +1468,13 @@ URL: https://mario.web.ap.it/docs/mirrors/
 
 Read-only MariaDB databases that refresh themselves on a schedule from another database, here or on another server, keep a history, can replace personal data, and freeze when the source loses its rows.
 
+Backup, mirror or transfer?
+
+You wantUse
+To go back if something goes wrongA backup: a file, here or on S3 or SFTP
+A second database to read from, always freshA mirror: a database nobody can write to, with a history
+To move a database, or hand it overA transfer: what arrives is a normal database, that goes its own way
+
 What for
 
  Development and tests on the real shape and size, with invented people in it, fresh every morning.
@@ -1430,9 +1487,23 @@ What for
 
 Make one
 
-From the Mirrors tab of a database, or New mirror in Databases for one on another MariaDB or MySQL server. Give it a name, one or more rules — every hour, 6 or 12 hours, every day, every week — and for how many days to keep each state. By default every day at 04:00, kept for 14 days. Admins make mirrors.
+Transfers → Mirrors → New mirror, or the Mirrors tab of a database. Choose where the source is — this server, or another MariaDB or MySQL server — then the database, a name, one or more rules — every hour, 6 or 12 hours, every day, every week — and for how many days to keep each state. By default every day at 04:00, kept for 14 days. Admins make mirrors.
 
-It has its own addresses and users, like any database. Whatever scope a user has, on a mirror it is Read: only Mario writes there. While a run prepares the new state, applications keep reading the previous one; then every table changes place in a single statement. Triggers and events are not copied: a mirror does nothing by itself.
+The page lists every mirror with its source, how old its data is, how many versions it keeps and when it refreshes next. Refresh now does not wait for the schedule.
+
+It has its own addresses and users, like any database. Whatever scope a user has, on a mirror it is Read: only Mario writes there. Triggers and events are not copied: a mirror does nothing by itself.
+
+What a refresh does
+
+ Copies the source, all at the same moment. Personal data is replaced here, if you asked for it.
+
+ Checks for losses: see below.
+
+ Prepares the new version beside the old one, in a temporary database. Applications go on reading the old one.
+
+ Exchanges all the tables in one statement. Nobody ever sees half a copy.
+
+ Keeps the copy in the history, for as long as its rule says.
 
 History
 
@@ -1460,7 +1531,7 @@ Monitor in the top bar is the whole server, for admins. Each database has its ow
 
 Slow queries
 
-MariaDB writes down every query that takes longer than a second (Monitor → Limits and alerts changes that). Mario groups them by shape — the same query with other values is one line — and sorts them by the time they took in all, which is usually where to start. A query that takes two seconds once a day matters less than one that takes a second every second.
+MariaDB writes down every query that takes longer than a second (Monitor → Settings → Limits and alerts changes that). Mario groups them by shape — the same query with other values is one line — and sorts them by the time they took in all, which is usually where to start. A query that takes two seconds once a day matters less than one that takes a second every second.
 
 Open one for its thirty days, its slowest run with the values it had, its plan drawn step by step, and — when an index would help — the CREATE INDEX to run. Mario tells you when it is worth it; it never adds one by itself.
 
@@ -1596,7 +1667,7 @@ Connectionsautomatic, or a numberAt the same time, for all databases together.
 Swapautomatic, off, or gigabytesSee below.
 Automaticon, offOff: Mario leaves the settings as they are, whatever happens to the server.
 
-From Monitor → Performance, or sudo mario tune set profile=safe memory=50.
+From Monitor → Settings → Performance, or sudo mario tune set profile=safe memory=50.
 
 Swap that follows
 
@@ -1894,29 +1965,33 @@ URL: https://mario.web.ap.it/docs/transfers/
 
 Import databases from other MariaDB and MySQL servers — RDS, Cloud SQL, a managed database, an old VPS — and export to them, once or on a schedule, from one minute to a year.
 
-Connections
+Import brings a database from another server here. Export takes one there. For a copy that nobody writes to and that keeps its history, make a mirror; for files on S3 or SFTP, a backup.
 
-To store scheduled database dumps on S3 or SFTP, go to Backups. For a live database on another server, choose Import or Export. Choose Mirror for a read-only local copy with history.
+The other server
 
-Transfers → Connections, for admins. A MariaDB or MySQL server needs a host, a port, a user and a password; Mario tries it at once and lists its databases. It can use TLS, and check the certificate of the other side. To read, the user needs SELECT, SHOW VIEW, TRIGGER and LOCK TABLES; to write, all rights on the target database.
+Transfers → Servers → Add a server, for admins: a host, a port, a user and a password. Mario tries it at once and lists its databases. It can use TLS, and check the certificate of the other side. To be read, the user needs SELECT, SHOW VIEW, TRIGGER, EVENT and LOCK TABLES; to be written to, all rights on the target database.
 
-The same page holds the S3 and SFTP destinations of the copies. Passwords and keys are stored encrypted, never shown again, and never written to a log.
+Passwords are stored encrypted, never shown again, and never written to a log. The S3 and SFTP destinations of the copies are in Backups → Destinations.
+
+A new transfer
+
+Choose Import or Export, then three answers: which server, what goes where, once or again and again. The form says what will be replaced before you start. The transfer runs in the background: follow it there or in Activity, or close the page.
 
 Import
 
-Pick the server and its database, then a new database here or one that exists. The other server is only read. If the one here holds something, it is copied first, and goes back in if the import fails.
+Into a new database, or over one that exists. The other server is only read. If the database here holds something, it is copied first, and goes back in if the import fails; the copy stays among its backups for a week. After it, the database is what the other one is: tables that are not there any more go.
 
 Databases of MySQL 8 come in too: MariaDB 11.8 knows their collations (utf8mb4_0900_ai_ci…). The owners of views, routines and triggers (DEFINER) belong to the other server and are left out.
 
 Export
 
-Choose the destination server, the local source database and the remote database name. Tables with matching names are overwritten. Other remote tables stay in place. You can replace personal data. Tables only skips views, routines, triggers and events on the first run.
+Into a database of the other server, or a new name if its user can create databases. Tables with the same name there are replaced; the others stay. Replace personal data does it before anything leaves. Tables only leaves out views, routines, triggers and events, for when they do not work on the other side.
 
 On repeat
 
-Check Repeat this transfer and select an interval. Choose Custom interval to enter minutes, hours or days, up to one year. The first run starts immediately.
+Choose On a schedule and an interval, from one minute to a year. The first run starts at once, and each one does the same over what the last one wrote. One that fails is tried again after 10 and after 30 minutes.
 
-Open Transfers → Recurring transfers to check the last result and next run, change the frequency, pause or resume a schedule, or run it now. Changing the interval resets the next run time. Removing a schedule leaves both databases intact.
+Transfers lists them under Recurring: what goes where, how the last run went, when the next one comes. Edit changes how often, the database on the other side and the options; Pause stops them for a while; Remove leaves both databases as they are.
 
  A transfer copies the whole database every time. It is right for a few gigabytes every night, not for keeping two servers identical to the second: that is replication, and Mario does not do it.
 
@@ -1956,7 +2031,7 @@ sudo mario update mariadb
 
  mariadb-upgrade runs, the settings are worked out again for the new version, and the accounts are compared with the panel.
 
- If MariaDB does not start with those settings, they are taken away and it starts with the ones of the package. Monitor → Performance says so.
+ If MariaDB does not start with those settings, they are taken away and it starts with the ones of the package. Monitor → Settings → Performance says so.
 
 Nothing is downloaded in the night when nothing is new: most nights there is no restart at all.
 
@@ -2021,7 +2096,27 @@ Admins cannot delete themselves or change their own role, so a server always has
 
 URL: https://mario.web.ap.it/docs/whats-new/
 
-What is in Mario 1.0: a MariaDB server with a panel and an API, access by address, copies that are tried, mirrors, anonymization, a monitor that finds N+1 queries, and a server that tunes and updates itself.
+What is in Mario 1.1 and 1.0: a MariaDB server with a panel and an API, access by address, copies that are tried, mirrors, anonymization, a monitor that finds N+1 queries, and a server that tunes and updates itself.
+
+1.1.0
+
+ Work in the background, by workers
+Copies, restores, mirrors, imports, exports and duplicates wait in a queue, and workers kept running by Supervisor take them from there. Each one says in a sentence what it is doing or what it waits for. Work in the background
+
+ Backups says who is safe
+One line for each database: protected or not, its last copy, the next one, and what went wrong. Which databases are safe
+
+ Mirrors have their page
+How old each one is, how many versions it keeps, when it refreshes. A new one starts from there, from this server or another. Make one
+
+ Transfers in three answers
+Which server, what goes where, once or again and again. The recurring ones can be changed after they are made. A new transfer
+
+ Activity, in one look
+What runs now, what comes next, how it went; Try again on what failed, and scheduled work tries again by itself.
+
+ One menu, not two
+Pages that said the same thing twice are one, and the tabs of Monitor went from eight to six.
 
 1.0.2
 

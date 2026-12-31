@@ -15,7 +15,7 @@ class SyncController extends Controller
     {
         $this->transfers->update($sync, $request);
 
-        return back()->with('status', $sync->enabled ? $sync->intervalLabel().'.' : 'Paused.');
+        return back()->with('status', $sync->enabled ? 'Saved: '.lcfirst($sync->intervalLabel()).', next '.$sync->next_run_at?->diffForHumans().'.' : 'Paused: it does not run until you resume it.');
     }
 
     public function run(Request $request, Sync $sync): RedirectResponse

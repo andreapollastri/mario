@@ -5,8 +5,9 @@ namespace App\Http\Controllers;
 use App\Audit\Audit;
 use App\Browser\Browser;
 use App\Browser\Export;
-use App\Copies\BackupDownload;
 use App\Models\Database;
+use App\Tasks\Tasks;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -17,9 +18,13 @@ class ExportController extends Controller
         return self::stream(Browser::for($request->user(), $database), $table, $request);
     }
 
-    public function database(Request $request, Database $database, BackupDownload $download): Response
+    /** The whole database: a worker writes the file, and the page of the task gives it. */
+    public function database(Request $request, Database $database, Tasks $tasks): RedirectResponse
     {
-        return $download->database(Browser::for($request->user(), $database), $request->boolean('anonymize'));
+        $anonymize = $request->boolean('anonymize') || Browser::for($request->user(), $database)->masked();
+        Audit::action('databases.exported', $database, ['anonymized' => $anonymize]);
+
+        return redirect()->route('tasks.show', $tasks->download($database, $anonymize, $request->user()));
     }
 
     /** The rows of a table, with the filters of its page. */

@@ -31,7 +31,7 @@ TXT, 'bash') ?>
   <li>The accounts and their rights are saved to <code>/var/backups/mario</code>.</li>
   <li>The packages are replaced and MariaDB restarts: applications see a few seconds without it.</li>
   <li><code>mariadb-upgrade</code> runs, the <a href="/docs/performance/">settings</a> are worked out again for the new version, and the accounts are compared with the panel.</li>
-  <li>If MariaDB does not start with those settings, they are taken away and it starts with the ones of the package. <em>Monitor → Performance</em> says so.</li>
+  <li>If MariaDB does not start with those settings, they are taken away and it starts with the ones of the package. <em>Monitor → Settings → Performance</em> says so.</li>
 </ol>
 <p>Nothing is downloaded in the night when nothing is new: most nights there is no restart at all.</p>
 

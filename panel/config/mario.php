@@ -62,18 +62,16 @@ return [
     | Tasks
     |--------------------------------------------------------------------------
     |
-    | Copies, restores, mirrors and transfers: each one is a detached `artisan mario:task <id>`
-    | of the PHP-FPM user. No queue worker is needed.
+    | Everything that takes time is a row in `tasks` and a job in the queue (App\Jobs\RunTask), done by
+    | `artisan queue:work`. Supervisor keeps the workers running (config/supervisor.conf): how many
+    | work at the same time is MARIO_TASK_CONCURRENCY, set with `mario workers set`.
     |
     */
 
     'tasks' => [
-        // PHP CLI binary that runs artisan; empty: found next to the running PHP.
-        'php' => env('MARIO_PHP_BINARY'),
-        // Tasks running at the same time; the others wait their turn.
+        // Tasks running at the same time, one for each worker; the others wait their turn.
         'concurrency' => (int) env('MARIO_TASK_CONCURRENCY', 2),
-        // Run in the request instead of on their own (tests).
-        'inline' => (bool) env('MARIO_TASKS_INLINE', false),
+        // How many days a task that is over stays in Activity.
         'keep_days' => (int) env('MARIO_TASKS_KEEP_DAYS', 30),
     ],
 
@@ -90,9 +88,11 @@ return [
         // The SQL console.
         'query_seconds' => (int) env('MARIO_QUERY_SECONDS', 30),
         'query_rows' => (int) env('MARIO_QUERY_ROWS', 1000),
-        // A whole database is downloaded on the spot up to this size; above it, through a backup.
+        // The API gives a whole database on the spot up to this size; above it, through a backup.
         'export_bytes' => (int) env('MARIO_EXPORT_BYTES', 1024 * 1024 * 1024),
         'import_bytes' => 64 * 1024 * 1024,
+        // A CSV file up to this size is read while the page waits; a larger one by a worker.
+        'import_now_bytes' => 2 * 1024 * 1024,
     ],
 
     /*

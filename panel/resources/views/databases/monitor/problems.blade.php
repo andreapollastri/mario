@@ -8,6 +8,7 @@
 @endsection
 
 @section('monitor')
+@include('partials.running')
 <section class="card card-flush">
     <div class="card-head">
         <h2>{{ ['open' => 'To look at', 'ignored' => 'Ignored', 'solved' => 'Solved'][$state] }} <span class="count">{{ $problems->count() }}</span></h2>

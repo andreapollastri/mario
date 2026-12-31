@@ -42,6 +42,8 @@ Route::middleware(['auth:sanctum', 'token', 'throttle:api'])->name('api.')->grou
         });
         // Reading with SQL is a POST: a token that can only read may use it too.
         Route::post('/query', [DataApiController::class, 'query'])->middleware('database:viewer')->withoutMiddleware('token')->middleware('token:query')->name('query');
+        // So is a file of what it can read, written in the background.
+        Route::post('/exports', [DataApiController::class, 'prepare'])->middleware('database:anonymized')->withoutMiddleware('token')->middleware('token:query', 'throttle:12,1')->name('databases.exports');
 
         Route::middleware('database:editor,database')->group(function (): void {
             Route::post('/tables/{table}/rows', [DataApiController::class, 'store'])->name('rows.store');
@@ -117,6 +119,8 @@ Route::middleware(['auth:sanctum', 'token', 'throttle:api'])->name('api.')->grou
     Route::get('/tasks', [TaskApiController::class, 'index'])->name('tasks.index');
     Route::get('/tasks/{task}', [TaskApiController::class, 'show'])->whereNumber('task')->name('tasks.show');
     Route::post('/tasks/{task}/cancel', [TaskApiController::class, 'cancel'])->whereNumber('task')->name('tasks.cancel');
+    Route::post('/tasks/{task}/retry', [TaskApiController::class, 'retry'])->whereNumber('task')->name('tasks.retry');
+    Route::get('/tasks/{task}/download', [TaskApiController::class, 'download'])->whereNumber('task')->name('tasks.download');
 
     // Other servers, destinations of the copies, transfers, and the accounts of the panel: for admins.
     Route::middleware('admin')->group(function (): void {

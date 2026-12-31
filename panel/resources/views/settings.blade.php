@@ -41,14 +41,11 @@
 
 @php($profileErrors = $errors->getBag('updateProfileInformation'))
 @php($passwordErrors = $errors->getBag('updatePassword'))
-<div class="card" id="account">
-    <h2>Profile and password</h2>
-    <p class="card-sub">You sign in with your email and password. Forgot the password and cannot get in? From the server: <code class="text-xs">sudo -u www-data php /opt/mario/panel/artisan mario:admin EMAIL PASSWORD</code>.</p>
-    <div class="account-forms">
-        <form method="POST" action="{{ route('user-profile-information.update') }}">
+<div class="account-cards" id="account">
+        <form method="POST" action="{{ route('user-profile-information.update') }}" class="card">
             @csrf
             @method('PUT')
-            <h3>Name and email</h3>
+            <h2>Name and email</h2>
             <div class="form-group">
                 <label for="account-name">Name</label>
                 <input type="text" name="name" id="account-name" value="{{ $profileErrors->any() ? old('name') : $user->name }}" maxlength="255" required autocomplete="name">
@@ -67,10 +64,10 @@
             <button type="submit" class="btn btn-primary">Save</button>
         </form>
 
-        <form method="POST" action="{{ route('user-password.update') }}">
+        <form method="POST" action="{{ route('user-password.update') }}" class="card">
             @csrf
             @method('PUT')
-            <h3>Password</h3>
+            <h2>Password</h2>
             <input type="email" name="email" value="{{ $user->email }}" autocomplete="username" hidden>
             <div class="form-group">
                 <label for="password-current">Current password</label>
@@ -88,8 +85,8 @@
             </div>
             <button type="submit" class="btn btn-primary">Change password</button>
         </form>
-    </div>
 </div>
+@if ($user->isAdmin())<p class="muted text-sm">Forgot the password, and cannot get in? On the server: <code>sudo mario admin {{ $user->email }}</code> asks for a new one.</p>@endif
 
 @elseif ($section === 'security')
 <div class="page-head">
@@ -287,9 +284,48 @@
 </div>
 @endif
 
+@if ($tokens->isNotEmpty())
+<div class="card card-flush">
+    <div class="card-head"><h2>Your tokens <span class="count">{{ $tokens->count() }}</span></h2></div>
+    <div class="table-wrap">
+    <table>
+        <thead>
+            <tr>
+                <th>Name</th>
+                <th>Limits</th>
+                <th>Last used</th>
+                <th>Expires</th>
+                <th class="col-actions"><span class="sr-only">Actions</span></th>
+            </tr>
+        </thead>
+        <tbody>
+        @foreach ($tokens as $t)
+            <tr>
+                <td><span class="cell-main">{{ $t->name }}</span><span class="cell-sub">{{ $t->created_at->timezone(config('app.timezone'))->format('M j, Y') }}</span></td>
+                <td class="text-sm">
+                    <span @class(['badge', 'badge-muted' => ! $t->writes()])>{{ $t->writes() ? 'read and write' : 'read only' }}</span>
+                    <span class="cell-sub">{{ $t->databases ? implode(', ', $t->databases) : 'all your databases' }} · {{ $t->networks ? implode(', ', $t->networks) : 'from anywhere' }}{{ $t->per_minute ? ' · '.$t->per_minute.' a minute' : '' }}</span>
+                </td>
+                <td class="muted text-sm">{{ $t->last_used_at ? $t->last_used_at->diffForHumans() : 'never' }}@if ($t->last_used_ip)<span class="cell-sub">{{ $t->last_used_ip }}</span>@endif</td>
+                <td class="muted text-sm">{{ $t->expires_at ? ($t->expires_at->isPast() ? 'expired' : $t->expires_at->diffForHumans()) : 'never' }}</td>
+                <td class="col-actions">
+                    <form method="POST" action="{{ route('settings.tokens.destroy', $t->id) }}" data-confirm="What uses {{ $t->name }} stops working." data-confirm-title="Revoke this token?" class="inline-form">
+                        @csrf
+                        @method('DELETE')
+                        <button type="submit" class="btn btn-danger btn-sm">Revoke</button>
+                    </form>
+                </td>
+            </tr>
+        @endforeach
+        </tbody>
+    </table>
+    </div>
+</div>
+@endif
+
 <form method="POST" action="{{ route('settings.tokens.store') }}" class="card">
     @csrf
-    <h2>New API token</h2>
+    <h2>{{ $tokens->isEmpty() ? 'Your first token' : 'New token' }}</h2>
     <p class="card-sub">A token does through the <a href="{{ route('api.docs') }}">API</a> what you can do here, and no more. Limit it to what its script needs.</p>
     <div class="form-grid">
         <div class="field">
@@ -335,51 +371,6 @@
     </div>
     <div class="form-actions"><button type="submit" class="btn btn-primary">Create the token</button></div>
 </form>
-
-@if ($tokens->isNotEmpty())
-<div class="card card-flush">
-    <div class="card-head"><h2>Your tokens <span class="count">{{ $tokens->count() }}</span></h2></div>
-    <div class="table-wrap">
-    <table>
-        <thead>
-            <tr>
-                <th>Name</th>
-                <th>Limits</th>
-                <th>Last used</th>
-                <th>Expires</th>
-                <th class="col-actions"><span class="sr-only">Actions</span></th>
-            </tr>
-        </thead>
-        <tbody>
-        @foreach ($tokens as $t)
-            <tr>
-                <td><span class="cell-main">{{ $t->name }}</span><span class="cell-sub">{{ $t->created_at->timezone(config('app.timezone'))->format('M j, Y') }}</span></td>
-                <td class="text-sm">
-                    <span @class(['badge', 'badge-muted' => ! $t->writes()])>{{ $t->writes() ? 'read and write' : 'read only' }}</span>
-                    <span class="cell-sub">{{ $t->databases ? implode(', ', $t->databases) : 'all your databases' }} · {{ $t->networks ? implode(', ', $t->networks) : 'from anywhere' }}{{ $t->per_minute ? ' · '.$t->per_minute.' a minute' : '' }}</span>
-                </td>
-                <td class="muted text-sm">{{ $t->last_used_at ? $t->last_used_at->diffForHumans() : 'never' }}@if ($t->last_used_ip)<span class="cell-sub">{{ $t->last_used_ip }}</span>@endif</td>
-                <td class="muted text-sm">{{ $t->expires_at ? ($t->expires_at->isPast() ? 'expired' : $t->expires_at->diffForHumans()) : 'never' }}</td>
-                <td class="col-actions">
-                    <form method="POST" action="{{ route('settings.tokens.destroy', $t->id) }}" data-confirm="What uses {{ $t->name }} stops working." data-confirm-title="Revoke this token?" class="inline-form">
-                        @csrf
-                        @method('DELETE')
-                        <button type="submit" class="btn btn-danger btn-sm">Revoke</button>
-                    </form>
-                </td>
-            </tr>
-        @endforeach
-        </tbody>
-    </table>
-    </div>
-</div>
-@else
-<div class="card">
-    <div class="empty">
-        <p>No API tokens yet. Create one to call the panel's API from scripts or CI.</p>
-    </div>
-</div>
-@endif
 @endif
 @endsection
 

@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
 
 /**
@@ -105,6 +106,18 @@ class Connection extends Model
     }
 
     /** Where it points, for lists. */
+    /** @return HasMany<Mirror, $this> the mirrors of databases of this server */
+    public function mirrors(): HasMany
+    {
+        return $this->hasMany(Mirror::class);
+    }
+
+    /** @return HasMany<Sync, $this> */
+    public function syncs(): HasMany
+    {
+        return $this->hasMany(Sync::class);
+    }
+
     public function location(): string
     {
         return match ($this->kind()) {

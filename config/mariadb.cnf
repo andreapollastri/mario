@@ -17,7 +17,7 @@ userstat = 1
 log_bin_trust_function_creators = 1
 event_scheduler = ON
 max_allowed_packet = 64M
-# Refused sign-ins are read from here (Monitor → Refused sign-ins).
+# Refused sign-ins are read from here (Monitor → Logs → Refused sign-ins).
 log_error = /var/log/mariadb/error.log
 log_warnings = 2
 # From Caddy, renewed every hour if needed (mario domains certificate).

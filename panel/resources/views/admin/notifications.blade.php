@@ -12,7 +12,7 @@
 <div class="page-head">
     <div>
         <h1 class="page-title">Notifications</h1>
-        <p class="page-sub">What Mario tells you, and where: the bell of the panel, email, a webhook, Slack, Discord or Telegram. Each picks its events. A condition that stays true — a full disk, a database at its limit — is said once, and again only after it was over.</p>
+        <p class="page-sub">What Mario tells you, and where: the bell of the panel, email, a webhook, Slack, Discord or Telegram. A condition that lasts, such as a full disk, is told once.</p>
     </div>
 </div>
 
@@ -28,7 +28,7 @@
     @method('PUT')
     <h2>In the panel</h2>
     <p class="card-sub">The bell at the top: admins get these events; users get the ones about the databases assigned to them.</p>
-    @include('admin.partials.notification-events', ['chosen' => $bell->events ?? [], 'prefix' => 'bell'])
+    @include('admin.partials.notification-events', ['chosen' => $bell->events ?? [], 'open' => true])
     <div class="form-actions"><button type="submit" class="btn btn-primary">Save</button></div>
 </form>
 
@@ -55,7 +55,7 @@
             @csrf
             @method('PUT')
             @include('admin.partials.notification-channel-fields', ['channel' => $channel, 'type' => $channel->type])
-            @include('admin.partials.notification-events', ['chosen' => $channel->events ?? [], 'prefix' => 'c'.$channel->id])
+            @include('admin.partials.notification-events', ['chosen' => $channel->events ?? []])
             <label class="toggle-row"><span><strong>On</strong><br><span class="muted text-sm">Turn off to stop sending without losing the settings.</span></span>
                 <input type="hidden" name="enabled" value="0"><input type="checkbox" name="enabled" value="1" @checked($channel->enabled)></label>
             <div class="form-actions"><button type="submit" class="btn btn-primary">Save</button></div>
@@ -88,7 +88,7 @@
         </div>
     </div>
     @include('admin.partials.notification-channel-fields', ['channel' => null, 'type' => null])
-    @include('admin.partials.notification-events', ['chosen' => old('events', \App\Notify\Events::bellDefaults()), 'prefix' => 'new'])
+    @include('admin.partials.notification-events', ['chosen' => old('events', \App\Notify\Events::bellDefaults())])
     <div class="form-actions"><button type="submit" class="btn btn-primary">Add the channel</button></div>
 </form>
 @endif

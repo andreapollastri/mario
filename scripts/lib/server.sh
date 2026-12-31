@@ -24,7 +24,7 @@ apt_get() {
 }
 
 # Everything comes from Ubuntu's own archive: nothing to add to apt, and the nightly update covers it all.
-PACKAGES=(ca-certificates curl git unzip openssl openssh-client sudo cron jq sqlite3 python3 gzip zstd nftables logrotate
+PACKAGES=(ca-certificates curl git unzip openssl openssh-client sudo cron jq sqlite3 python3 gzip zstd nftables logrotate supervisor
     mariadb-server mariadb-client rclone caddy composer
     php-fpm php-cli php-mysql php-sqlite3 php-mbstring php-xml php-curl php-intl php-bcmath php-zip php-gmp)
 
@@ -48,7 +48,7 @@ install_packages() {
 install_commands() {
     local name
     install -d -m 0755 "$SHARE" /etc/mario
-    for name in mario-update mario-domains mario-firewall mario-tune; do install -m 0755 "$REPO_ROOT/scripts/$name" "$SHARE/$name"; done
+    for name in mario-update mario-domains mario-firewall mario-tune mario-workers; do install -m 0755 "$REPO_ROOT/scripts/$name" "$SHARE/$name"; done
     install -m 0644 "$REPO_ROOT/VERSION" "$SHARE/VERSION"
     install -m 0755 "$REPO_ROOT/scripts/mario" /usr/local/bin/mario
     printf '%s\n' "$REPO_ROOT" > /etc/mario/repo.path
@@ -123,6 +123,8 @@ setup_panel() {
     chown -R www-data:www-data "$PANEL_DIR/storage" "$PANEL_DIR/bootstrap/cache"
     if [ ! -f "$PANEL_DIR/.env" ]; then
         install -m 0600 -o www-data -g www-data "$PANEL_DIR/.env.example" "$PANEL_DIR/.env"
+        # Little memory: one copy at a time, and the rest is for the data.
+        if [ "$(awk '/^MemTotal:/ { print int($2 / 1024) }' /proc/meminfo)" -lt 1200 ]; then set_env MARIO_TASK_CONCURRENCY 1; fi
         set_env APP_KEY "base64:$(openssl rand -base64 32)"
     fi
     chown www-data:www-data "$PANEL_DIR/.env"; chmod 0600 "$PANEL_DIR/.env"
@@ -135,6 +137,13 @@ finish_panel() {
     artisan config:cache --quiet
     artisan route:cache --quiet
     artisan view:cache --quiet
+}
+
+# What takes time runs here, and not in PHP-FPM: after the caches, so that the workers start with them.
+setup_workers() {
+    /usr/local/bin/mario workers write
+    # The ones that were there finish their task, and start again with the code of now.
+    /usr/local/bin/mario workers restart >/dev/null
 }
 
 setup_schedule() {

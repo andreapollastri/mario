@@ -12,18 +12,18 @@
 @endphp
 
 @section('title', $title.' — '.config('app.name'))
-@section('crumbs')<a href="{{ route('transfers.index') }}">Transfers</a><span class="sep">/</span><a href="{{ route('connections.index') }}">Connections</a><span class="sep">/</span><span>{{ $title }}</span>@endsection
+@section('crumbs')@if ($kind === 'database')<a href="{{ route('transfers.index') }}">Transfers</a><span class="sep">/</span><a href="{{ route('transfers.servers') }}">Servers</a>@else<a href="{{ route('backups.index') }}">Backups</a><span class="sep">/</span><a href="{{ route('backups.destinations') }}">Destinations</a>@endif<span class="sep">/</span><span>{{ $title }}</span>@endsection
 
 @section('content')
 <div class="page-head"><div><h1 class="page-title">{{ $title }}</h1>@if ($connection)<p class="page-sub">{{ $connection->providerLabel() }}, {{ $connection->location() }}</p>@endif</div>
     @if ($connection)<div class="page-actions">
-        @unless ($connection->isServer())<form method="POST" action="{{ route('connections.discover', $connection) }}" class="inline-form">@csrf<button type="submit" class="btn" title="After moving to a new server, for example">Find copies there</button></form>@endunless
-        <form method="POST" action="{{ route('connections.check', $connection) }}" class="inline-form">@csrf<button type="submit" class="btn">Check it</button></form>
+        @unless ($connection->isServer())<form method="POST" action="{{ route('connections.discover', $connection) }}" class="inline-form">@csrf<button type="submit" class="btn" title="Lists the copies that are there and that this panel does not know: after moving to a new server, for example">Find copies there</button></form>@endunless
+        <form method="POST" action="{{ route('connections.check', $connection) }}" class="inline-form">@csrf<button type="submit" class="btn">Try it</button></form>
     </div>@endif</div>
 
 @if ($kind === 'database' && $connection?->reachable())
     <div class="card">
-        <h2>Transfer a database</h2>
+        <h2>What do you want to do?</h2>
         <div class="page-actions">
             <a class="btn btn-sm" href="{{ route('transfers.create', ['connection' => $connection]) }}">Import from this server</a>
             <a class="btn btn-sm" href="{{ route('transfers.create', ['direction' => 'export', 'connection' => $connection]) }}">Export to this server</a>
@@ -33,8 +33,8 @@
 @elseif ($kind !== 'database')
     @if ($connection?->reachable())
         <div class="card sync-heading">
-            <span><strong>Backup destination ready</strong><small class="cell-sub">Choose a database and select {{ $connection->name }} in its backup schedule.</small></span>
-            <a class="btn btn-primary btn-sm" href="{{ route('backups.index') }}#schedules">Choose database</a>
+            <span><strong>It works{{ $uses === [] ? ', and nothing uses it yet' : '' }}</strong><small class="cell-sub">{{ $uses === [] ? 'Choose '.$connection->name.' in the backup schedule of a database: from then on its copies go there too.' : 'Used by '.implode(', ', array_slice($uses, 0, 5)).(count($uses) > 5 ? '…' : '').'.' }}</small></span>
+            <a class="btn btn-primary btn-sm" href="{{ route('backups.index') }}">Choose a database</a>
         </div>
     @elseif (! $connection)
         <p class="notice">{{ $kind === 's3' ? 'Choose Amazon S3 or a compatible provider such as Cloudflare R2, MinIO or Johnny / Garage.' : 'Enter an SFTP server and the folder where Mario should write backups.' }} Save and check the connection, then select it in a database’s backup schedule.</p>
@@ -82,7 +82,7 @@
     </div>
     <p class="notice" @if ($info['note'] === '') hidden @endif><span data-provider-note>{{ $info['note'] }}</span></p>
     @error('check') <div class="flash flash-err" role="alert"><span>{{ $message }}</span></div> @enderror
-    <div class="form-actions"><button type="submit" class="btn btn-primary">{{ $connection ? 'Save and check' : 'Add and check' }}</button>@unless ($connection)<a href="{{ route('connections.index') }}" class="btn">Cancel</a>@endunless</div>
+    <div class="form-actions"><button type="submit" class="btn btn-primary">{{ $connection ? 'Save and try it' : 'Add and try it' }}</button>@unless ($connection)<a href="{{ route($kind === 'database' ? 'transfers.servers' : 'backups.destinations') }}" class="btn">Cancel</a>@endunless</div>
 </form>
 
 @if ($connection)

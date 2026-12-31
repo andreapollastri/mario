@@ -7,7 +7,7 @@
 @php $running = $recordings->first(fn ($recording) => $recording->finished_at === null && $recording->task?->isActive()); @endphp
 @if ($running)
 <section class="card" data-task="{{ $running->task_id }}" data-reload>
-    <div class="card-head"><h2 data-task-step>{{ $running->task->step ?? 'Starting' }}</h2><span class="badge badge-danger">recording</span></div>
+    <div class="card-head"><h2 data-task-text>{{ $running->task->step ?? 'Starting' }}</h2><span class="badge badge-danger">recording</span></div>
     <span class="progress is-indeterminate"><span class="progress-fill" style="width:35%"></span></span>
     <p class="card-sub" style="margin-top:.9rem">Use the application now: open the pages that are slow, do what its visitors do.</p>
     @if ($manages)<form method="POST" action="{{ route('tasks.cancel', $running->task_id) }}" class="inline-form">@csrf<button type="submit" class="btn">Stop and see what it found</button></form>@endif

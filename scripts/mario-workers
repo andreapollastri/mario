@@ -1,0 +1,111 @@
+#!/usr/bin/env bash
+#
+# mario-workers — the processes that do what takes time: backups, restores, mirrors, imports, exports.
+#
+# The panel puts each of them in a queue, and the workers (`php artisan queue:work`) take them from
+# there one at a time. Supervisor starts them and keeps them running. Runs as root, as `mario workers …`.
+#
+#   mario workers [status]   whether they are there, and what waits for them
+#   mario workers restart    start again: each one finishes its task first
+#   mario workers set N      how many tasks run at the same time, from 1 to 8
+#   mario workers configure  set, with {"workers": N} on standard input: for the panel
+#   mario workers write      Supervisor's configuration for them: from the installer and every update
+#
+# Their configuration is /etc/supervisor/conf.d/mario.conf, made from config/supervisor.conf; what they
+# say is in /var/log/supervisor/mario-*.log.
+#
+set -euo pipefail
+umask 022
+
+CONF=/etc/supervisor/conf.d/mario.conf
+MARIO=/usr/local/bin/mario
+MOST=8
+
+[ "$(id -u)" = 0 ] || { echo "mario workers must run as root (sudo)" >&2; exit 1; }
+REPO_ROOT=$(tr -d '[:space:]' 2>/dev/null < /etc/mario/repo.path || true)
+PANEL_DIR=$REPO_ROOT/panel
+[ -f "$PANEL_DIR/.env" ] || { echo "the panel is not installed on this server" >&2; exit 1; }
+
+# From the panel, sudo stays in the sandbox of PHP-FPM's service, where /etc is read-only: start again outside of it.
+leave_sandbox() {
+    [ -z "${MARIO_WORKERS_DETACHED:-}" ] && [ ! -w /etc ] || return 0
+    exec systemd-run --quiet --collect --wait --pipe --description "Mario workers: $1" \
+        --setenv MARIO_WORKERS_DETACHED=1 "$MARIO" workers "$@"
+}
+
+# How many tasks at the same time: MARIO_TASK_CONCURRENCY in the panel's .env.
+wanted() {
+    local number; number=$(sed -n 's/^MARIO_TASK_CONCURRENCY=//p' "$PANEL_DIR/.env" | tail -n1 | tr -dc '0-9')
+    number=${number:-2}
+    if [ "$number" -lt 1 ]; then number=1; elif [ "$number" -gt "$MOST" ]; then number=$MOST; fi
+    echo "$number"
+}
+
+# Each worker is a program of its own: with another number, only the ones that come or go are touched.
+# The monitor has its own queue, so that recording queries never waits for a long backup.
+configuration() {
+    local name queue
+    echo "; Written by Mario: it is overwritten by its updates. The number of workers: sudo mario workers set N"
+    { for number in $(seq "$(wanted)"); do echo "mario-copies-$number copies"; done; echo "mario-monitor monitor"; } | while read -r name queue; do
+        echo
+        sed -e '/^;/d' -e "s#@NAME@#$name#g" -e "s#@QUEUE@#$queue#g" -e "s#@PANEL@#$PANEL_DIR#g" "$REPO_ROOT/config/supervisor.conf"
+    done
+}
+
+# Supervisor waits for a worker that goes away, which waits for its task: not in front of whoever asked.
+update_later() { systemd-run --quiet --collect --description "Mario workers: new configuration" flock /run/mario-workers.lock supervisorctl update; }
+
+write() {
+    local new; new=$(mktemp); configuration > "$new"
+    systemctl enable supervisor >/dev/null 2>&1 || true
+    if ! cmp -s "$new" "$CONF"; then
+        install -D -m 0644 "$new" "$CONF"; rm -f "$new"
+        if systemctl is-active --quiet supervisor; then update_later; fi
+    fi
+    rm -f "$new"
+    start
+}
+
+# Whoever is not running starts: Supervisor itself, and a worker it had given up on.
+start() {
+    local down
+    systemctl is-active --quiet supervisor || systemctl start supervisor
+    down=$(supervisorctl status 2>/dev/null | awk '$1 ~ /^mario-/ && $2 ~ /^(FATAL|EXITED|STOPPED|BACKOFF)$/ {print $1}' || true)
+    # shellcheck disable=SC2086  # one word for each worker
+    [ -z "$down" ] || supervisorctl start $down >/dev/null 2>&1 || true
+}
+
+restart() {
+    "$MARIO" artisan queue:restart >/dev/null
+    start
+}
+
+# set_number N
+set_number() {
+    local text
+    [[ "${1:-}" =~ ^[1-9]$ ]] && [ "$1" -le "$MOST" ] || { echo "The number of workers goes from 1 to $MOST." >&2; exit 2; }
+    text=$(awk -v v="$1" 'index($0, "MARIO_TASK_CONCURRENCY=") == 1 { print "MARIO_TASK_CONCURRENCY=" v; done = 1; next } { print } END { if (!done) print "MARIO_TASK_CONCURRENCY=" v }' "$PANEL_DIR/.env")
+    printf '%s\n' "$text" > "$PANEL_DIR/.env"
+    "$MARIO" artisan config:cache >/dev/null
+    write
+    restart
+    echo "Up to $1 at the same time. On the same database, always one after another."
+}
+
+status() {
+    echo "Tasks: $("$MARIO" artisan mario:workers 2>/dev/null || true)"
+    systemctl is-active --quiet supervisor || { echo "Supervisor is not running: sudo mario workers restart" >&2; return 1; }
+    supervisorctl status 2>/dev/null | grep '^mario-' || { echo "Supervisor does not know the workers: sudo mario workers write" >&2; return 1; }
+}
+
+usage() { awk 'NR > 2 && !/^#/ { exit } NR > 2' "$0" | sed 's/^# \{0,1\}//'; }
+
+case "${1:-status}" in
+    status) status ;;
+    restart) leave_sandbox "$@"; restart; echo "The workers start again as soon as each has finished its task." ;;
+    set) set_number "${2:-}" ;;
+    configure) leave_sandbox "$@"; set_number "$(jq -r '.workers // empty')" ;;
+    write) write ;;
+    help|--help|-h) usage ;;
+    *) usage >&2; exit 2 ;;
+esac

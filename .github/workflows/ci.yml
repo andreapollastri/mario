@@ -33,7 +33,7 @@ jobs:
       - name: Tests
         run: python3 -B -m unittest discover -s scripts/tests -v
       - name: ShellCheck
-        run: shellcheck -x --severity=warning scripts/*.sh scripts/mario scripts/mario-update scripts/mario-domains scripts/mario-firewall scripts/lib/*.sh scripts/tests/*.sh scripts/tests/*/*.sh demo/*.sh
+        run: shellcheck -x --severity=warning scripts/*.sh scripts/mario scripts/mario-update scripts/mario-domains scripts/mario-firewall scripts/mario-workers scripts/lib/*.sh scripts/tests/*.sh scripts/tests/*/*.sh demo/*.sh
 
   docs:
     name: Docs

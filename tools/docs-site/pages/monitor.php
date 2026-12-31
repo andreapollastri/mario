@@ -13,7 +13,7 @@ return [
 
 <h2 id="slow">Slow queries</h2>
 <?= shot('slow-queries', 'Slow queries of the shop, grouped by shape: how many times, how long in all, the slowest run, the rows read') ?>
-<p>MariaDB writes down every query that takes longer than a second (<em>Monitor → Limits and alerts</em> changes that). Mario groups them by <strong>shape</strong> — the same query with other values is one line — and sorts them by the time they took in all, which is usually where to start. A query that takes two seconds once a day matters less than one that takes a second every second.</p>
+<p>MariaDB writes down every query that takes longer than a second (<em>Monitor → Settings → Limits and alerts</em> changes that). Mario groups them by <strong>shape</strong> — the same query with other values is one line — and sorts them by the time they took in all, which is usually where to start. A query that takes two seconds once a day matters less than one that takes a second every second.</p>
 <?= shot('slow-query', 'One slow query: its last thirty days, its slowest run, its plan step by step, and the index to add') ?>
 <p>Open one for its thirty days, its slowest run with the values it had, its <strong>plan</strong> drawn step by step, and — when an index would help — the <code>CREATE INDEX</code> to run. Mario tells you when it is worth it; it never adds one by itself.</p>
 

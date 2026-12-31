@@ -2,7 +2,7 @@
 #
 # mario-tune — fits MariaDB, and the swap, to the server it runs on.
 #
-# Runs as root, as `mario tune …`: from the installer, from the panel (Monitor → Performance), after
+# Runs as root, as `mario tune …`: from the installer, from the panel (Monitor → Settings → Performance), after
 # every update, at boot and every two minutes from mario-tune.timer.
 #
 #   mario tune status            what this server has, what was chosen for it and what runs now, as JSON
@@ -68,7 +68,7 @@ def plan(server, choices=None):
     else:
         connections = clamp(20, int(choices['connections']), 10000)
 
-    # The system, PHP and Caddy; copies and restores compress on the side.
+    # The system, PHP and its workers, Caddy; copies and restores compress on the side.
     others = clamp(320 * MB, 256 * MB + ram * 0.08, 3 * GB)
     # A connection asks for little until it sorts or joins, and few do at the same moment.
     sort = 1 * MB if ram < 4 * GB else 2 * MB

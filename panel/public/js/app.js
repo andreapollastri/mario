@@ -147,6 +147,7 @@
     });
 
     // --- Confirmation: <form data-confirm="message"> ---------------------------
+    // data-confirm-unless="field=value": no question for the choice that replaces nothing.
     // The message is read from the DOM, never interpolated into JavaScript.
     // Never the browser's own confirm(): a page without the dialog gets one made here.
     var confirmDialog = doc.getElementById('confirm-dialog');
@@ -188,6 +189,8 @@
         var form = event.target;
         var message = form.getAttribute && form.getAttribute('data-confirm');
         if (!message) return;
+        var unless = (form.getAttribute('data-confirm-unless') || '').split('=');
+        if (unless.length === 2 && fieldValue(form, unless[0]) === unless[1]) return;
         if (form.dataset.confirmed === '1') {
             delete form.dataset.confirmed;
 
@@ -268,6 +271,29 @@
         }
     });
 
+    // --- Events of a notification channel: pick many at once, and count them ---
+    doc.querySelectorAll('[data-events]').forEach(function (box) {
+        var inputs = box.querySelectorAll('[data-event]');
+        var count = box.querySelector('[data-events-count]');
+        function sum() { count.textContent = Array.prototype.filter.call(inputs, function (input) { return input.checked; }).length; }
+        box.addEventListener('click', function (event) {
+            var pick = event.target.closest('[data-events-pick]');
+            if (!pick) return;
+            var which = pick.getAttribute('data-events-pick');
+            inputs.forEach(function (input) { input.checked = which === 'all' || input.getAttribute('data-event').split(' ').indexOf(which) !== -1; });
+            sum();
+        });
+        box.addEventListener('change', sum);
+    });
+
+    // --- A link to a folded part of a page opens it ----------------------------
+    function unfold() {
+        var target = location.hash.length > 1 ? doc.getElementById(location.hash.slice(1)) : null;
+        if (target && target.tagName === 'DETAILS') target.open = true;
+    }
+    unfold();
+    window.addEventListener('hashchange', unfold);
+
     // --- Conditional fields: <div data-show-if="access=list,any"> --------------
     // Shown while the field of that name, in the same form, has one of the values.
     // Hidden parts are disabled too, so they are neither validated nor submitted.
@@ -283,6 +309,10 @@
         nodes.forEach(function (node) {
             var rule = node.getAttribute('data-show-if').split('=');
             node.hidden = (rule[1] || '').split(',').indexOf(fieldValue(form, rule[0])) === -1;
+        });
+        form.querySelectorAll('[data-show-unless]').forEach(function (node) {
+            var rule = node.getAttribute('data-show-unless').split('=');
+            node.hidden = (rule[1] || '').split(',').indexOf(fieldValue(form, rule[0])) !== -1;
         });
         // Conditions nest: a field is off while any part around it is hidden.
         nodes.forEach(function (node) {

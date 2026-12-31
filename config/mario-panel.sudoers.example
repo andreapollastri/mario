@@ -27,4 +27,7 @@ Cmnd_Alias MARIO_FIREWALL = /usr/local/bin/mario firewall sync, \
                             /usr/local/bin/mario firewall on, \
                             /usr/local/bin/mario firewall off
 
-www-data ALL=(root) NOPASSWD: MARIO_UPDATE, MARIO_DOMAINS, MARIO_TUNE, MARIO_FIREWALL
+Cmnd_Alias MARIO_WORKERS = /usr/local/bin/mario workers configure, \
+                           /usr/local/bin/mario workers restart
+
+www-data ALL=(root) NOPASSWD: MARIO_UPDATE, MARIO_DOMAINS, MARIO_TUNE, MARIO_FIREWALL, MARIO_WORKERS

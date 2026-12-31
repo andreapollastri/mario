@@ -2,6 +2,7 @@
 
 namespace App\Mail;
 
+use App\Tasks\Workers;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Throwable;
@@ -226,6 +227,8 @@ final class MailSettings
         $env = self::env();
         config(['mail.default' => $env['default'], 'mail.mailers.smtp' => $env['smtp'], 'mail.from' => $env['from']]);
         self::purge();
+        // The workers laid the old settings over theirs: they start again.
+        app(Workers::class)->restart();
     }
 
     /**

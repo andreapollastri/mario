@@ -8,6 +8,7 @@ use App\Copies\BackupDownload;
 use App\Copies\Backups;
 use App\Copies\BackupStore;
 use App\Copies\PlanInput;
+use App\Copies\Protection;
 use App\Copies\Replacement;
 use App\Copies\Uploads;
 use App\MariaDb\Databases;
@@ -15,6 +16,7 @@ use App\Models\Backup;
 use App\Models\BackupPlan;
 use App\Models\Connection;
 use App\Models\Database;
+use App\Models\Task;
 use App\Support\DatabaseInput;
 use App\Tasks\Tasks;
 use Illuminate\Http\JsonResponse;
@@ -41,24 +43,52 @@ class BackupController extends Controller
             'rules' => $database->plan->rules ?? BackupPlan::DEFAULT_RULES,
             'backups' => $database->backups()->with('remote')->latest()->latest('id')->paginate(25),
             'running' => $database->tasks()->active()->latest('id')->get(),
+            'last' => $database->backups()->with('remote')->whereIn('kind', ['manual', 'scheduled'])->latest('id')->first(),
+            'failed' => ($task = $database->tasks()->where('kind', 'backup')->whereNotNull('finished_at')->latest('id')->first())?->status === Task::FAILED ? $task : null,
             'destinations' => PlanInput::destinations(),
             'maxBytes' => (int) config('mario.backups.max_upload_bytes'),
         ]);
     }
 
-    public function all(Request $request, BackupStore $store): View
+    /** Every database, and whether it could be brought back. */
+    public function all(Protection $protection, BackupStore $store): View
+    {
+        return view('backups.index', [
+            'rows' => $protection->all(),
+            'running' => Task::query()->with('database')->active()->whereIn('kind', Task::GROUPS['backups'][1])->orderBy('id')->get(),
+            'copies' => Backup::query()->count(),
+            'used' => self::used($store),
+        ]);
+    }
+
+    /** Every copy there is. */
+    public function history(Request $request): View
     {
         $name = $request->query('database');
 
-        return view('backups.index', [
+        return view('backups.history', [
             'backups' => Backup::query()->with(['remote', 'database'])->when(is_string($name) && $name !== '', fn ($query) => $query->where('database_name', $name))->latest()->latest('id')->paginate(50)->withQueryString(),
             'names' => Backup::query()->distinct()->orderBy('database_name')->pluck('database_name'),
             'name' => $name,
-            'used' => (int) Cache::remember('mario.backups.used', 300, fn (): int => $store->used()),
-            'databases' => Database::query()->where('kind', Database::KIND_DATABASE)->with('plan.remote:id,name,provider,checked_at,check_error')->orderBy('name')->get(['id', 'name']),
-            'destinations' => Connection::query()->destinations()->orderBy('name')->get(['id', 'name', 'provider', 'checked_at', 'check_error']),
-            'root' => $store->root(),
         ]);
+    }
+
+    /** The places copies go to. */
+    public function destinations(BackupStore $store): View
+    {
+        $free = @disk_free_space(is_dir($store->root()) ? $store->root() : dirname($store->root()));
+
+        return view('backups.destinations', [
+            'destinations' => Connection::query()->destinations()->orderBy('name')->get(),
+            'usage' => BackupPlan::query()->whereNotNull('connection_id')->with('database')->get()->groupBy('connection_id')->map(fn ($plans) => $plans->pluck('database.name')->filter()->values()),
+            'kept' => Backup::query()->whereNotNull('remote_path')->groupBy('connection_id')->selectRaw('connection_id, COUNT(*) AS total')->pluck('total', 'connection_id'),
+            'root' => $store->root(), 'used' => self::used($store), 'free' => $free === false ? null : (int) $free,
+        ]);
+    }
+
+    private static function used(BackupStore $store): int
+    {
+        return (int) Cache::remember('mario.backups.used', 300, fn (): int => $store->used());
     }
 
     public function store(Request $request, Database $database): RedirectResponse
@@ -76,7 +106,7 @@ class BackupController extends Controller
             'connection_id' => self::destination($request, $database),
         ]);
 
-        return back()->with('status', 'The backup is on its way.');
+        return back()->with('status', $database->name.' is being backed up.');
     }
 
     public function plan(Request $request, Database $database): RedirectResponse
@@ -138,9 +168,14 @@ class BackupController extends Controller
         ]);
     }
 
+    /** What is here goes at once; what is only at a destination is brought here by a worker first. */
     public function download(Request $request, Backup $backup, BackupDownload $download): Response
     {
-        return $download->backup(BackupAccess::authorize($request->user(), $backup));
+        BackupAccess::authorize($request->user(), $backup);
+
+        return $backup->isLocal() || ! $backup->isRemote()
+            ? $download->backup($backup)
+            : redirect()->route('tasks.show', $this->tasks->fetch($backup, $request->user()));
     }
 
     public function verify(Request $request, Backup $backup): RedirectResponse
@@ -192,7 +227,7 @@ class BackupController extends Controller
         BackupAccess::authorize($request->user(), $backup);
         $backups->delete($backup);
 
-        return ($backup->database !== null ? redirect()->route('databases.backups', $backup->database) : redirect()->route('backups.index'))->with('status', 'The copy is deleted.');
+        return ($backup->database !== null ? redirect()->route('databases.backups', $backup->database) : redirect()->route($request->user()->isAdmin() ? 'backups.history' : 'databases.index'))->with('status', 'The copy is deleted.');
     }
 
     /** Admins send a copy anywhere; a manager where the plan of the database already sends them. */

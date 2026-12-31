@@ -283,6 +283,8 @@ reload_php_fpm() {
 recache() {
     panel_installed && [ -f "$PANEL_DIR/bootstrap/cache/config.php" ] || return 0
     artisan config:cache >/dev/null
+    # The workers read it too, when they start.
+    artisan queue:restart >/dev/null
 }
 
 # resolves DOMAIN — the addresses this server's resolver gives for DOMAIN, on one line (empty: none)

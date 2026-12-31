@@ -9,6 +9,7 @@ use App\Notify\Alert;
 use App\Notify\Notifier;
 use App\Services\MarioUpdates;
 use App\Support\Format;
+use App\Tasks\Workers;
 use Illuminate\Console\Command;
 use Throwable;
 
@@ -26,9 +27,9 @@ class CheckNotifications extends Command
     /** The share of the disk, or of a database's limit, that is worth a word. */
     public const float THRESHOLD = 90.0;
 
-    public function handle(MarioUpdates $updates, Server $server, Databases $databases): int
+    public function handle(MarioUpdates $updates, Server $server, Databases $databases, Workers $workers): int
     {
-        foreach (['engine' => fn () => $this->engine($server), 'disk' => fn () => $this->disk(), 'limits' => fn () => $this->limits($databases), 'updates' => fn () => $this->updates($updates)] as $check => $run) {
+        foreach (['engine' => fn () => $this->engine($server), 'workers' => fn () => $this->workers($workers), 'disk' => fn () => $this->disk(), 'limits' => fn () => $this->limits($databases), 'updates' => fn () => $this->updates($updates)] as $check => $run) {
             try {
                 $run();
             } catch (Throwable $e) {
@@ -99,6 +100,18 @@ class CheckNotifications extends Command
         }
 
         Notifier::once('engine.down', 3600, new Alert('engine.down', 'MariaDB does not answer', 'Applications cannot reach their databases. On the server: systemctl status mariadb.', route('dashboard')));
+    }
+
+    /** The scheduler runs without them: it is the one that notices. */
+    private function workers(Workers $workers): void
+    {
+        if (! $workers->missing()) {
+            Notifier::clear('worker.down');
+
+            return;
+        }
+
+        Notifier::once('worker.down', 86400, new Alert('worker.down', 'Backups and transfers are waiting: no worker is there', 'Nothing in the queue starts until a worker is back. On the server: sudo mario workers restart.', route('workers.show')));
     }
 
     private function updates(MarioUpdates $updates): void

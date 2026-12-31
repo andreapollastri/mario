@@ -11,11 +11,12 @@ use App\Support\RuleSchedule;
 use Illuminate\Support\Facades\Cache;
 
 /**
- * Starts what is due: backups, mirrors, repeated transfers. Called every minute.
+ * Asks for what is due: backups, mirrors, repeated transfers. Called every minute, it only puts tasks
+ * in the queue; the workers do them.
  */
 class Scheduler
 {
-    public function __construct(private Tasks $tasks, private Launcher $launcher, private Backups $backups) {}
+    public function __construct(private Tasks $tasks, private Reaper $reaper, private Backups $backups) {}
 
     public function run(): void
     {
@@ -41,15 +42,17 @@ class Scheduler
             $sync->forceFill(['next_run_at' => $now->copy()->addMinutes($sync->interval_minutes)])->saveQuietly();
             // The last run still going: this turn is skipped.
             if ($sync->database !== null && $sync->remote !== null && ! $sync->tasks()->active()->exists()) {
-                $this->tasks->transfer($sync->direction, $sync->database, $sync->remote, ['remote_database' => $sync->remote_database, 'anonymize' => $sync->anonymize], null, $sync);
+                $this->tasks->sync($sync);
             }
         }
 
         if (Cache::add('mario.expire', true, 3600)) {
-            $this->backups->expire();
+            $this->backups->expired()->isEmpty() || $this->tasks->expire();
+            $this->backups->sweep();
             Task::query()->whereNotNull('finished_at')->where('finished_at', '<', now()->subDays((int) config('mario.tasks.keep_days', 30)))->delete();
         }
 
-        $this->launcher->drain();
+        $this->reaper->reap();
+        $this->reaper->requeue();
     }
 }

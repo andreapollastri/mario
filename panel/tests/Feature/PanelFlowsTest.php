@@ -158,7 +158,7 @@ class PanelFlowsTest extends TestCase
         $this->assertFalse(in_array('mt_shop', $this->server->column('SHOW DATABASES'), true));
         $backup = Backup::query()->sole();
         $this->assertSame('mt_shop', $backup->database_name);
-        $this->get('/backups')->assertOk()->assertSee('mt_shop');
+        $this->get('/backups/history')->assertOk()->assertSee('mt_shop');
 
         // And from that copy it comes back.
         $this->post("/backups/{$backup->id}/restore-new", ['name' => 'mt_shop'])->assertSessionHasNoErrors();
@@ -183,6 +183,19 @@ class PanelFlowsTest extends TestCase
         $this->assertSame(0, (int) $this->server->value("SELECT COUNT(*) FROM mt_away.customers WHERE email = 'ada.rossi@posta.it'"));
         $sync = Sync::query()->sole();
         $this->get('/transfers')->assertOk()->assertSee('Old server');
+        $this->get('/transfers/servers')->assertOk()->assertSee('Old server');
+
+        // Another place, and whole: what one ticks and what one does not both count.
+        $form = ['options' => '1', 'every' => '2', 'unit' => 'days', 'interval_minutes' => '2880', 'remote_database' => 'mt_far', 'tables_only' => '1'];
+        $this->put("/syncs/{$sync->id}", ['remote_database' => ''] + $form)->assertSessionHasErrors('remote_database');
+        $this->put("/syncs/{$sync->id}", $form)->assertSessionHasNoErrors();
+        $sync->refresh();
+        $this->assertSame(['mt_far', false, true, true, 2880], [$sync->remote_database, $sync->anonymize, $sync->tables_only, $sync->enabled, $sync->interval_minutes]);
+        // Pausing it changes nothing else.
+        $this->put("/syncs/{$sync->id}", ['enabled' => '0'])->assertSessionHasNoErrors();
+        $this->assertSame(['mt_far', true, false], [$sync->refresh()->remote_database, $sync->tables_only, $sync->enabled]);
+        $this->put("/syncs/{$sync->id}", ['enabled' => '1', 'options' => '1', 'anonymize' => '1', 'remote_database' => 'mt_away', 'interval_minutes' => '1440'])->assertSessionHasNoErrors();
+        $sync->refresh();
 
         $this->sql(Database::query()->where('name', 'mt_new')->sole(), "INSERT INTO countries VALUES ('ES', 'Spain')");
         $this->travelTo($sync->next_run_at->addMinute());
@@ -191,6 +204,19 @@ class PanelFlowsTest extends TestCase
 
         $this->delete("/connections/{$old->id}")->assertSessionHasErrors('connection');
         $this->assertModelExists($old);
+    }
+
+    public function test_a_mirror_of_a_database_of_this_server_from_the_page_of_the_mirrors(): void
+    {
+        $this->shop();
+        $this->get('/mirrors/new?connection=here')->assertOk()->assertSee('mt_shop');
+        $this->post('/mirrors', ['name' => 'mt_copy', 'source' => 'nothing'])->assertSessionHasErrors('source');
+        $this->post('/mirrors', ['name' => 'mt_copy', 'source' => 'mt_shop', 'rules' => [['every' => 'daily', 'at' => '05:00', 'keep_days' => '14']]])
+            ->assertSessionHasNoErrors()->assertRedirect('/databases/mt_copy/mirror');
+        $this->lastTask();
+
+        $this->assertSame('mt_shop', Database::query()->where('name', 'mt_copy')->sole()->mirror->sourceLabel());
+        $this->get('/mirrors')->assertOk()->assertSee('mt_copy')->assertSee('Up to date')->assertSee('1 version');
     }
 
     public function test_a_mirror_of_another_server(): void
@@ -204,7 +230,7 @@ class PanelFlowsTest extends TestCase
 
         $this->assertSame(3, (int) $this->server->value('SELECT COUNT(*) FROM mt_copy.customers'));
         $this->assertSame(0, (int) $this->server->value("SELECT COUNT(*) FROM mt_copy.customers WHERE last_name = 'Rossi'"));
-        $this->get('/databases/mt_copy/mirror')->assertOk()->assertSee('mt_old on Old server')->assertSee('with personal data replaced');
+        $this->get('/databases/mt_copy/mirror')->assertOk()->assertSeeInOrder(['mt_old', 'on Old server', 'personal data replaced']);
         $this->assertSame('mt_old on Old server', Database::query()->where('name', 'mt_copy')->sole()->mirror->sourceLabel());
 
         // Nobody writes in a mirror, admins included.

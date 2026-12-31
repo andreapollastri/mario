@@ -23,9 +23,10 @@
 <form method="POST" action="{{ route('databases.duplicate', $database) }}" class="card">
     @csrf
     <h2>Duplicate</h2>
-    <p class="card-sub">Everything it holds, now, in a new database that goes its own way.</p>
+    <p class="card-sub">Everything it holds now, in a new database that goes its own way. For a copy that follows this one, make a <a href="{{ route('databases.mirror', $database) }}">mirror</a>.</p>
     <div class="field"><label for="to">Name of the new database</label><input type="text" id="to" name="to" value="{{ old('to', Str::limit($database->name, 58, '').'_copy') }}" class="input-mono" maxlength="63" required autocomplete="off" autocapitalize="none" spellcheck="false">@error('to') <p class="field-error">{{ $message }}</p> @enderror</div>
-    <div class="stack"><label class="checkbox-inline"><input type="checkbox" name="anonymize" value="1" @checked(old('anonymize'))> Replace personal data</label><label class="checkbox-inline"><input type="checkbox" name="same_access" value="1" @checked(old('same_access'))> Reached from the same addresses</label></div>
+    <label class="check"><input type="checkbox" name="anonymize" value="1" @checked(old('anonymize'))><span>Replace personal data<small>As its <a href="{{ route('anonymization.show', $database) }}">Anonymization</a> tab says.</small></span></label>
+    <label class="check"><input type="checkbox" name="same_access" value="1" @checked(old('same_access'))><span>Reached from the same addresses<small>Off, only this server connects to it, until you say who else in its Access tab.</small></span></label>
     <div class="form-actions"><button type="submit" class="btn">Duplicate</button></div>
 </form>
 

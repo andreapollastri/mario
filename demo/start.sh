@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Runs inside the demo container (see Dockerfile): MariaDB, an SFTP server that stands for "somewhere
-# else", the panel with its scheduler. The first start fills it (seed.php); the data is in /state.
+# else", the panel with its workers and its scheduler. The first start fills it (seed.php); the data is in /state.
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -49,6 +49,7 @@ MARIO_UPDATE_SUDO=false
 MARIO_DOMAINS_SUDO=false
 MARIO_FIREWALL_SUDO=false
 MARIO_TUNE_SUDO=false
+MARIO_WORKERS_SUDO=false
 MARIO_CLI_BINARY=$root/demo/mario
 MARIO_TUNE_STATE=$state/server/tune.json
 MARIO_UPDATE_STATE=$state/server/update.json
@@ -58,6 +59,12 @@ ENV
 new=0; [ -f "$state/panel.sqlite" ] || { new=1; touch "$state/panel.sqlite"; }
 if [ "${MARIO_DEMO_FRESH:-0}" = 1 ]; then new=1; php artisan migrate:fresh --force --quiet; else php artisan migrate --force --quiet; fi
 if [ "$new" = 1 ]; then echo "Filling it, about a minute…"; php "$root/demo/seed.php"; fi
+
+echo "Workers…"
+for worker in copies-1:copies copies-2:copies monitor:monitor; do
+  sed -e '/^;/d' -e '/^environment=/d' -e 's/^user=.*/user=root/' -e "s#@NAME@#mario-${worker%%:*}#g" -e "s#@QUEUE@#${worker##*:}#g" -e "s#@PANEL@#$root/panel#g" "$root/config/supervisor.conf"
+done >/etc/supervisor/conf.d/mario.conf
+supervisord -c /etc/supervisor/supervisord.conf
 
 php artisan schedule:work >"$state/logs/schedule.log" 2>&1 &
 echo "Open http://127.0.0.1:$port — demo@mario.test / mario-demo"

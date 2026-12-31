@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Browser\Browser;
 use App\Browser\Structure;
 use App\Models\Database;
+use App\Tasks\Tasks;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -54,13 +55,13 @@ class StructureController extends Controller
         return redirect()->route('tables.show', [$database, $table])->with('status', "{$table} is empty.");
     }
 
-    public function maintain(Request $request, Database $database, string $table): RedirectResponse
+    /** On a big table it takes minutes: a worker does it. */
+    public function maintain(Request $request, Database $database, string $table, Tasks $tasks): RedirectResponse
     {
         $action = (string) $request->validate(['action' => ['required', 'in:analyze,optimize,check']])['action'];
-        set_time_limit(660);
-        $answer = $this->structure($request, $database)->maintain($table, $action);
+        $this->structure($request, $database)->onlyTable($table);
 
-        return back()->with('status', ucfirst($action).': '.$answer);
+        return redirect()->route('tasks.show', $tasks->maintain($database, $table, $action, $request->user()));
     }
 
     public function storeColumn(Request $request, Database $database, string $table): RedirectResponse

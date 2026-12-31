@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Anonymize\Catalog;
 use App\Anonymize\MaskRules;
+use App\Audit\Audit;
 use App\Browser\Browser;
 use App\Browser\Console;
 use App\Browser\Export;
@@ -16,6 +17,7 @@ use App\Http\Controllers\ExportController;
 use App\Http\Controllers\SqlController;
 use App\Http\Controllers\TableController;
 use App\Models\Database;
+use App\Tasks\Tasks;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -113,6 +115,16 @@ class DataApiController extends Controller
     public function export(Request $request, Database $database, BackupDownload $download): Response
     {
         return $download->database(Browser::for($request->user(), $database), $request->boolean('anonymize'));
+    }
+
+    /** The same, written by a worker: for the large ones. */
+    public function prepare(Request $request, Database $database, Tasks $tasks): JsonResponse
+    {
+        $request->validate(['anonymize' => ['nullable', 'boolean']]);
+        $anonymize = $request->boolean('anonymize') || Browser::for($request->user(), $database)->masked();
+        Audit::action('databases.exported', $database, ['anonymized' => $anonymize]);
+
+        return response()->json(['task' => $tasks->download($database, $anonymize, $request->user())->toApi()], 202);
     }
 
     public function anonymization(Request $request, Database $database): JsonResponse

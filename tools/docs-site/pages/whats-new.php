@@ -3,10 +3,20 @@
 return [
     'path' => '/docs/whats-new/',
     'title' => 'What’s new',
-    'description' => 'What is in Mario 1.0: a MariaDB server with a panel and an API, access by address, copies that are tried, mirrors, anonymization, a monitor that finds N+1 queries, and a server that tunes and updates itself.',
+    'description' => 'What is in Mario 1.1 and 1.0: a MariaDB server with a panel and an API, access by address, copies that are tried, mirrors, anonymization, a monitor that finds N+1 queries, and a server that tunes and updates itself.',
     'lead' => 'What came with each release. The full list is in <code>CHANGELOG.md</code>.',
     'og' => ['title' => 'Mario {1.0}', 'kicker' => 'Docs · Start'],
     'body' => function () { ?>
+
+<h2 id="v1-1-0">1.1.0</h2>
+<div class="defs">
+  <dl><dt>Work in the background, by workers</dt><dd>Copies, restores, mirrors, imports, exports and duplicates wait in a queue, and workers kept running by Supervisor take them from there. Each one says in a sentence what it is doing or what it waits for. <a href="/docs/how-it-works/#tasks">Work in the background</a></dd></dl>
+  <dl><dt>Backups says who is safe</dt><dd>One line for each database: protected or not, its last copy, the next one, and what went wrong. <a href="/docs/backups/#overview">Which databases are safe</a></dd></dl>
+  <dl><dt>Mirrors have their page</dt><dd>How old each one is, how many versions it keeps, when it refreshes. A new one starts from there, from this server or another. <a href="/docs/mirrors/#make">Make one</a></dd></dl>
+  <dl><dt>Transfers in three answers</dt><dd>Which server, what goes where, once or again and again. The recurring ones can be changed after they are made. <a href="/docs/transfers/#new">A new transfer</a></dd></dl>
+  <dl><dt>Activity, in one look</dt><dd>What runs now, what comes next, how it went; <strong>Try again</strong> on what failed, and scheduled work tries again by itself.</dd></dl>
+  <dl><dt>One menu, not two</dt><dd>Pages that said the same thing twice are one, and the tabs of Monitor went from eight to six.</dd></dl>
+</div>
 
 <h2 id="v1-0-2">1.0.2</h2>
 <div class="defs">

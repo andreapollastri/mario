@@ -199,9 +199,13 @@ class Destination
         }
 
         if ($connection->host_key !== null) {
-            $path = storage_path('app/private/ssh/known_hosts-'.($connection->getKey() ?? 'new'));
-            File::ensureDirectoryExists(dirname($path), 0700);
-            File::put($path, $connection->host_key."\n");
+            // Workers send to the same server at the same time: the name says what is in the file, and it
+            // is there whole or not at all, so that nobody reads it while another one writes it.
+            $path = storage_path('app/private/ssh/known_hosts-'.substr(hash('sha256', $connection->host_key), 0, 24));
+            if (! is_file($path)) {
+                File::ensureDirectoryExists(dirname($path), 0700);
+                File::replace($path, $connection->host_key."\n", 0600);
+            }
             $settings['KNOWN_HOSTS_FILE'] = $path;
         }
 

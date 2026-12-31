@@ -19,7 +19,7 @@ return [
 </ul>
 
 <h2 id="ban">Those who keep trying</h2>
-<p>An address with <strong>100 refused sign-ins</strong> between yesterday and today is blocked, and let in again once those days have passed. The number is in <em>Monitor → Limits and alerts</em>; empty, nobody is blocked. An address that is in a list is never blocked: it is an application with an old password, and you <a href="/docs/notifications/">are told</a>.</p>
+<p>An address with <strong>100 refused sign-ins</strong> between yesterday and today is blocked, and let in again once those days have passed. The number is in <em>Monitor → Settings → Limits and alerts</em>; empty, nobody is blocked. An address that is in a list is never blocked: it is an application with an old password, and you <a href="/docs/notifications/">are told</a>.</p>
 
 <h2 id="commands">On, off, and what is open</h2>
 <?= code(<<<'TXT'
@@ -27,7 +27,7 @@ sudo mario firewall status
 sudo mario firewall off
 sudo mario firewall on
 TXT, 'bash') ?>
-<p>Also from <em>Monitor → Limits and alerts</em>, which says what is open. It is on after the installation, unless you asked for <code>--no-firewall</code>.</p>
+<p>Also from <em>Monitor → Settings → Limits and alerts</em>, which says what is open. It is on after the installation, unless you asked for <code>--no-firewall</code>.</p>
 
 <h2 id="others">With other firewalls</h2>
 <p>Mario only has a say on the port of MariaDB, in an nftables table called <code>inet mario</code>. <code>ufw</code>, your own rules and your provider’s firewall stay as they are, and what they close stays closed. If your provider has one, open 3306 there to everybody and let Mario choose — or repeat your addresses for a second fence.</p>

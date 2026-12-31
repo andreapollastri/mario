@@ -6,7 +6,7 @@
 @endphp
 
 @section('actions')
-    <a href="{{ route('databases.export', [$database, 'anonymize' => 1]) }}" class="btn">Export without personal data</a>
+    <form method="POST" action="{{ route('databases.export', $database) }}" class="inline-form">@csrf<button type="submit" name="anonymize" value="1" class="btn">Export without personal data</button></form>
 @endsection
 
 @section('database')

@@ -43,7 +43,7 @@
     @else
         <p class="text-sm">{{ $firewall['networks'] === [] ? 'No database lists an address: only this server connects.' : 'Port '.$firewall['port'].' for: ' }}@foreach (array_slice($firewall['networks'], 0, 30) as $network)<code>{{ $network }}</code> @endforeach @if (count($firewall['networks']) > 30) and {{ count($firewall['networks']) - 30 }} more @endif</p>
     @endif
-    <form method="POST" action="{{ route('monitor.settings.update') }}">
+    <form method="POST" action="{{ route('monitor.settings.update') }}" class="plan-step">
         @csrf @method('PUT')
         <input type="hidden" name="slow_seconds" value="{{ $thresholds['slow_seconds'] }}">
         <div class="field"><label for="ban_after">Block an address after</label><div class="input-group"><input type="number" id="ban_after" name="ban_after" value="{{ old('ban_after', $thresholds['ban_after']) }}" min="5" max="1000000"><span class="input-suffix">refused sign-ins</span></div><p class="field-hint">Counted since yesterday, for addresses that no list has. Empty: never. {{ $firewall['banned'] === [] ? 'None is blocked now.' : Format::many(count($firewall['banned']), 'address', 'addresses').' '.(count($firewall['banned']) === 1 ? 'is' : 'are').' blocked now: '.implode(', ', array_slice($firewall['banned'], 0, 10)).'.' }}</p>@error('ban_after')<p class="field-error">{{ $message }}</p>@enderror</div>

@@ -101,6 +101,12 @@ class Structure
             throw new EngineException(Server::explain($e), 0, $e);
         }
 
+        return self::said($rows);
+    }
+
+    /** What MariaDB answers to CHECK, ANALYZE and OPTIMIZE, in a line. @param  list<array<string, mixed>>  $rows */
+    public static function said(array $rows): string
+    {
         $bad = array_values(array_filter($rows, fn (array $row): bool => in_array(strtolower((string) $row['Msg_type']), ['error', 'warning'], true)));
 
         return $bad !== [] ? (string) $bad[0]['Msg_text'] : 'OK';
@@ -271,7 +277,7 @@ class Structure
         return $this->browser->schema()->columns($table)[$column] ?? throw ValidationException::withMessages(['column' => "There is no column {$column} in {$table}."]);
     }
 
-    private function onlyTable(string $table): void
+    public function onlyTable(string $table): void
     {
         abort_unless($this->browser->schema()->table($table)['kind'] === 'table', 422, 'This works on tables only.');
     }

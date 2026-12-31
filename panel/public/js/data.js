@@ -35,7 +35,8 @@
             if (touched) return;
             var name = source.value.toLowerCase().replace(/[^a-z0-9_-]+/g, '_');
             var max = target.maxLength > 0 ? target.maxLength : 63;
-            target.value = name.slice(0, max);
+            var end = source.getAttribute('data-suggest-end') || '';
+            target.value = name.slice(0, max - end.length) + end;
         });
     });
 
@@ -61,28 +62,38 @@
 
     // --- Tasks: what is running moves by itself -----------------------------------
     (function () {
-        if (!doc.querySelector('[data-task]')) return;
+        var counter = doc.querySelector('[data-tasks-count]');
+        var shown = doc.querySelector('[data-tasks-shown]');
+        var busy = !!counter && !counter.hidden;
+        if (!busy && !shown && !doc.querySelector('[data-task]')) return;
         var wait = 1500;
 
+        // The panel says how every task is going, in words: here they are only written down.
         function poll() {
             var nodes = all('[data-task]');
-            if (!nodes.length) return;
+            if (!nodes.length && !busy && !shown) return;
             var ids = nodes.map(function (node) { return node.getAttribute('data-task'); });
             var log = nodes.some(function (node) { return node.hasAttribute('data-with-log'); });
 
             Mario.request('/tasks/status?ids=' + ids.join(',') + (log ? '&log=1' : '')).then(function (data) {
-                var reload = false;
+                busy = data.active > 0;
+                if (counter) { counter.textContent = data.active; counter.hidden = !busy; }
+                // Something new to show in the list of what is running.
+                var reload = !!shown && data.active > Number(shown.getAttribute('data-tasks-shown'));
                 data.tasks.forEach(function (task) {
                     all('[data-task="' + task.id + '"]').forEach(function (node) {
-                        if (!task.active && node.hasAttribute('data-reload')) { reload = true; return; }
+                        // What starts or ends changes more of the page than its line.
+                        if (node.hasAttribute('data-reload') && (!task.active || started(node, task))) { reload = true; return; }
                         paint(node, task);
                     });
                 });
                 if (reload) { window.location.reload(); return; }
-                wait = Math.min(5000, wait + 250);
+                wait = nodes.length ? Math.min(5000, wait + 250) : 10000;
                 setTimeout(poll, wait);
             }).catch(function () { wait = Math.min(15000, wait * 2); setTimeout(poll, wait); });
         }
+
+        function started(node, task) { return task.status === 'running' && !node.querySelector('[data-task-badge] .spinner') && !!node.querySelector('[data-task-badge]'); }
 
         function text(node, selector, value) {
             var target = node.querySelector(selector);
@@ -90,7 +101,7 @@
         }
 
         function paint(node, task) {
-            text(node, '[data-task-step]', task.active ? task.step : task.message);
+            text(node, '[data-task-text]', task.text);
             text(node, '[data-task-bytes]', task.progress);
             text(node, '[data-task-percent]', task.percent === null ? '' : task.percent + '%');
             text(node, '[data-task-badge] > span:last-child', task.label);

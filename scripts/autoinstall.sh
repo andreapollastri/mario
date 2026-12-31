@@ -98,6 +98,7 @@ main() {
     setup_mariadb_account
     finish_panel
     setup_php
+    setup_workers
     setup_schedule
     /usr/local/bin/mario tune apply --restart || echo "Warning: mario tune did not finish; MariaDB keeps the settings it has." >&2
 

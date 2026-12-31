@@ -17,7 +17,7 @@
 </div>
 
 <div class="card">
-    <h2>Sending</h2>
+    <h2>How it is sent</h2>
     <p class="card-sub">
         @if ($overridesEnv)
             Saved here: these settings win over the <code>MAIL_*</code> lines of <code>panel/.env</code>. The password is kept encrypted.
@@ -31,7 +31,7 @@
         @method('PUT')
 
         <div class="form-group">
-            <label for="mailer">Sending</label>
+            <label for="mailer">With</label>
             <select name="mailer" id="mailer" data-mailer>
                 @foreach ($mailers as $value => $label)
                     <option value="{{ $value }}" @selected(old('mailer', $mail['mailer']) === $value)>{{ $label }}</option>

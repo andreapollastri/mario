@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The install steps of the Mario checkout as it is, without touching git: packages, commands, MariaDB,
-# PHP, the panel, and the numbered migrations of scripts/migrations/ that did not run yet.
+# PHP, the panel, its workers, and the numbered migrations of scripts/migrations/ that did not run yet.
 #
 # Run by mario-update after it checks a build out (and again on the previous build when an update
 # fails), and by `sudo mario update ensure`. Updating to a newer build is `sudo mario update apply`.
@@ -43,4 +43,6 @@ for step in "$REPO_ROOT"/scripts/migrations/[0-9][0-9][0-9]_*.sh; do
 done
 
 /usr/local/bin/mario tune apply || echo "Warning: mario tune did not finish; MariaDB keeps the settings it has." >&2
+# Last: until here a step that fails takes the update back, and the workers of before go on.
+setup_workers
 echo "Install steps finished."

@@ -80,12 +80,14 @@ flowchart LR
   A[Applications] -- "TLS :3306" --> F{{Firewall: listed addresses}} --> M[(MariaDB 11.8)]
   B[Browser · API] -- "HTTPS :443" --> C[Caddy] --> P[Panel: Laravel, SQLite]
   P -- local socket --> M
-  P -- "copies, mirrors, transfers" --> S[S3 · SFTP · other servers]
+  P -- queue --> W[Workers: Laravel jobs, kept by Supervisor]
+  W -- "copies, mirrors, transfers" --> M
+  W --> S[S3 · SFTP · other servers]
   P -- "a few exact commands" --> T[mario: update, tune, firewall, domains]
   T --> M
 ```
 
-Applications reach MariaDB directly, with their own drivers: nothing of Mario is on that path. [How it works](https://mario.web.ap.it/docs/how-it-works/) has the details, and [what Mario is not](https://mario.web.ap.it/docs/how-it-works/#not): one server, no replicas, no point-in-time recovery.
+Applications reach MariaDB directly, with their own drivers: nothing of Mario is on that path. What takes time waits in a queue, and workers do it: no page has to stay open. [How it works](https://mario.web.ap.it/docs/how-it-works/) has the details, and [what Mario is not](https://mario.web.ap.it/docs/how-it-works/#not): one server, no replicas, no point-in-time recovery.
 
 ## The API
 
