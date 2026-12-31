@@ -70,7 +70,7 @@
     </section>
 
     <section class="card">
-        <label class="toggle-row"><span><strong>Back it up every night</strong><br><span class="muted text-sm">At 03:00, each copy kept for a week. Times, S3 and SFTP are on its Backups tab.</span></span><input type="checkbox" name="backups" value="1" @checked(old('_token') === null || old('backups'))></label>
+        <label class="toggle-row"><span><strong>Back it up every night</strong><br><span class="muted text-sm">Daily at 03:00 ({{ config('app.timezone') }}). Keep local copies for 7 days. After creation, open Backups to change the frequency or add an S3 or SFTP destination.</span></span><input type="checkbox" name="backups" value="1" @checked(old('_token') === null || old('backups'))></label>
         <div class="form-actions"><button type="submit" class="btn btn-primary">Create the database</button><a href="{{ route('databases.index') }}" class="btn">Cancel</a></div>
     </section>
 </form>

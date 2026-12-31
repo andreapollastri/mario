@@ -21,6 +21,25 @@
         <form method="POST" action="{{ route('connections.check', $connection) }}" class="inline-form">@csrf<button type="submit" class="btn">Check it</button></form>
     </div>@endif</div>
 
+@if ($kind === 'database' && $connection?->reachable())
+    <div class="card">
+        <h2>Transfer a database</h2>
+        <div class="page-actions">
+            <a class="btn btn-sm" href="{{ route('transfers.create', ['connection' => $connection]) }}">Import from this server</a>
+            <a class="btn btn-sm" href="{{ route('transfers.create', ['direction' => 'export', 'connection' => $connection]) }}">Export to this server</a>
+            <a class="btn btn-sm" href="{{ route('mirrors.create', ['connection' => $connection]) }}">Create a mirror</a>
+        </div>
+    </div>
+@elseif ($kind !== 'database')
+    @if ($connection?->reachable())
+        <div class="card sync-heading">
+            <span><strong>Backup destination ready</strong><small class="cell-sub">Choose a database and select {{ $connection->name }} in its backup schedule.</small></span>
+            <a class="btn btn-primary btn-sm" href="{{ route('backups.index') }}#schedules">Choose database</a>
+        </div>
+    @elseif (! $connection)
+        <p class="notice">{{ $kind === 's3' ? 'Choose Amazon S3 or a compatible provider such as Cloudflare R2, MinIO or Johnny / Garage.' : 'Enter an SFTP server and the folder where Mario should write backups.' }} Save and check the connection, then select it in a database’s backup schedule.</p>
+    @endif
+@endif
 <form method="POST" action="{{ $connection ? route('connections.update', $connection) : route('connections.store') }}" class="card" data-provider-form>
     @csrf @if ($connection) @method('PUT') @endif
     <div class="form-grid">
@@ -56,7 +75,7 @@
                 <span class="field-label">Encryption</span><p class="muted text-sm">{{ $connection->encrypts() ? 'Copies are encrypted before they leave. To read them on another server you need the password you typed when you added this connection.' : 'Copies are sent as they are. To encrypt them, add another connection with a password.' }}</p>
             @else
                 <label for="crypt">Encrypt the copies with a password <span class="muted text-sm">— empty: they are sent as they are</span></label><input type="password" id="crypt" name="crypt_password" class="input-mono" minlength="12" maxlength="200" autocomplete="new-password">@error('crypt_password') <p class="field-error">{{ $message }}</p> @enderror
-                <p class="field-hint">Who can read the destination sees the names and dates of the copies, not what is in them. Keep the password somewhere else too: without it, a new server cannot read the copies.</p>
+                <p class="field-hint">With encryption enabled, names and dates remain visible. Store the password separately. You will need it to restore backups on another server.</p>
             @endif
         </div>
         @endif

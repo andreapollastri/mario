@@ -115,7 +115,7 @@
     </section>
 
     <section class="card">
-        <div class="card-head"><h2>Backups</h2>@if ($isAdmin)<a href="{{ route('backups.index') }}" class="btn btn-sm btn-ghost">All</a>@endif</div>
+        <div class="card-head"><h2>Backups</h2>@if ($isAdmin)<a href="{{ route('backups.index') }}" class="btn btn-sm">Manage schedules</a>@endif</div>
         @php($watched = $databases->filter(fn ($database) => ! $database->isMirror()))
         @if ($watched->isEmpty())
             <div class="empty"><p>The state of the backups shows here.</p></div>
@@ -133,7 +133,11 @@
                             @else
                                 <span class="badge badge-ok">{{ $last->diffForHumans() }}</span>
                             @endif
-                            @unless ($database->plan?->enabled) <span class="muted text-xs">no schedule</span> @endunless
+                            @if (auth()->user()->canIn($database, \App\Access\DatabaseRole::Manager))
+                                <a class="text-xs" href="{{ route('databases.backups', $database) }}#schedule">{{ $database->plan?->enabled ? 'Schedule' : 'Set schedule' }}</a>
+                            @elseif (! $database->plan?->enabled)
+                                <span class="muted text-xs">no schedule</span>
+                            @endif
                         </span>
                     </div>
                 @endforeach

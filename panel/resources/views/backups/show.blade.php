@@ -15,7 +15,10 @@
 <div class="page-head">
     <div><h1 class="page-title">{{ $backup->database_name }}, {{ $backup->created_at?->timezone(config('app.timezone'))->format('M j, Y H:i') }}</h1><p class="page-sub">{{ $backup->kindLabel() }}{{ $backup->creator ? ', by '.$backup->creator->name : '' }}{{ $backup->note ? ' · '.$backup->note : '' }}</p></div>
     <div class="page-actions">
-        <form method="POST" action="{{ route('backups.verify', $backup) }}" class="inline-form">@csrf<button type="submit" class="btn">Try it</button></form>
+        @if ($database && ! $database->isMirror())
+            <a class="btn" href="{{ route('databases.backups', $database) }}#schedule">Backup schedule</a>
+        @endif
+        <form method="POST" action="{{ route('backups.verify', $backup) }}" class="inline-form">@csrf<button type="submit" class="btn">Test restore</button></form>
         <a href="{{ route('backups.download', $backup) }}" class="btn btn-primary">Download</a>
     </div>
 </div>
@@ -25,8 +28,9 @@
         <dt>Size</dt><dd>{{ Format::bytes($backup->size) }}{{ $backup->raw_size ? ', '.Format::bytes($backup->raw_size).' of SQL' : '' }}</dd>
         <dt>Holds</dt><dd>@if ($backup->manifest === null)<span class="muted">not counted</span>@else{{ count($tables) }} {{ Str::plural('table', count($tables)) }}, {{ number_format((int) $backup->rows()) }} rows{{ $backup->anonymized ? ', without personal data' : '' }}@endif</dd>
         <dt>Where</dt><dd>{{ implode(' and ', array_filter([$backup->isLocal() ? 'on this server' : null, $backup->isRemote() ? 'at '.($backup->remote->name ?? 'a deleted connection') : null])) ?: 'nowhere any more' }}@if ($backup->isRemote())<span class="cell-sub mono">{{ $backup->remote_path }}</span>@endif @if ($backup->remote_error)<span class="field-error">Not sent: {{ $backup->remote_error }}</span>@endif</dd>
-        <dt>Checked</dt><dd>@if ($backup->verify_error)<span class="field-error">{{ $backup->verify_error }}</span>@elseif ($backup->verified_at)Restored and counted {{ $backup->verified_at->diffForHumans() }}@else<span class="muted">not yet: “Try it” restores it into an empty database and counts the rows</span>@endif</dd>
-        <dt>Kept</dt><dd>{{ $backup->pinned || ! $backup->expires_at ? 'until you delete it' : 'until '.$backup->expires_at->timezone(config('app.timezone'))->format('M j, Y') }}
+        <dt>Checked</dt><dd>@if ($backup->verify_error)<span class="field-error">{{ $backup->verify_error }}</span>@elseif ($backup->verified_at)Restored and counted {{ $backup->verified_at->diffForHumans() }}@else<span class="muted">Not tested yet. “Test restore” checks the copy in a temporary database.</span>@endif</dd>
+        <dt>Retention</dt><dd>
+            @include('backups.retention')
             @if ($backup->expires_at || $backup->pinned)<form method="POST" action="{{ route('backups.pin', $backup) }}" class="inline-form">@csrf<button type="submit" class="link-btn">{{ $backup->pinned ? 'Let it expire' : 'Keep it for good' }}</button></form>@endif</dd>
         @if ($backup->sha256)<dt>SHA-256</dt><dd class="mono text-sm" style="overflow-wrap:anywhere">{{ $backup->sha256 }}</dd>@endif
     </dl>
@@ -67,7 +71,8 @@
 @if ($isAdmin && $destinations !== [])
 <form method="POST" action="{{ route('backups.send', $backup) }}" class="card">
     @csrf
-    <h2>Send it outside</h2>
+    <h2>Send this backup to a destination</h2>
+    <p class="card-sub">This sends one copy. To send future backups automatically, <a href="{{ route('backups.index') }}#schedules">edit the database schedule</a>.</p>
     <div class="form-row"><select name="connection_id" aria-label="Destination">@foreach ($destinations as $destination)<option value="{{ $destination['id'] }}">{{ $destination['name'] }} — {{ $destination['location'] }}</option>@endforeach</select><button type="submit" class="btn">Send</button></div>
 </form>
 @endif

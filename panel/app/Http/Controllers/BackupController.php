@@ -55,7 +55,8 @@ class BackupController extends Controller
             'names' => Backup::query()->distinct()->orderBy('database_name')->pluck('database_name'),
             'name' => $name,
             'used' => (int) Cache::remember('mario.backups.used', 300, fn (): int => $store->used()),
-            'unplanned' => Database::query()->where('kind', Database::KIND_DATABASE)->whereDoesntHave('plan', fn ($query) => $query->where('enabled', true))->orderBy('name')->pluck('name'),
+            'databases' => Database::query()->where('kind', Database::KIND_DATABASE)->with('plan.remote:id,name,provider,checked_at,check_error')->orderBy('name')->get(['id', 'name']),
+            'destinations' => Connection::query()->destinations()->orderBy('name')->get(['id', 'name', 'provider', 'checked_at', 'check_error']),
             'root' => $store->root(),
         ]);
     }

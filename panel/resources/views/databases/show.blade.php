@@ -15,6 +15,9 @@
 @endphp
 
 @section('actions')
+    @if ($role->atLeast(DatabaseRole::Manager) && ! $database->isMirror())
+        <a class="btn" href="{{ route('databases.backups', $database) }}#schedule">Backup schedule</a>
+    @endif
     @if ($browser->owns())<button type="button" class="btn" data-dialog-open="#import">Import</button>@endif
     @include('databases.partials.export-menu')
 @endsection

@@ -261,7 +261,21 @@ URL: https://mario.web.ap.it/docs/backups/
 
 Scheduled MariaDB backups with retention by rule, sent to S3 or SFTP, each one restored to prove it works; restore a whole database, some tables, or into a new one; download and upload dumps.
 
-The schedule
+Schedule a database backup
+
+For example, to send a copy of shop to an S3 bucket every six hours and keep it there for 30 days, follow these steps.
+
+ As an admin, open Backups → S3 & SFTP destinations. Choose Add S3 bucket or Add SFTP server, enter the connection details and click Add and check. Skip this step if the destination already exists.
+
+ Under Automatic backups, find shop and choose Set schedule or Edit schedule. Check Enable scheduled backups.
+
+ Select the destination and set Remote retention to 30 days. Choose whether to keep a local copy too.
+
+ Choose Every 6 hours, enter 00:15 and set local retention to 7 days. The four daily runs are at 00:15, 06:15, 12:15 and 18:15 in the time zone shown on the form.
+
+ Optionally enable the restore test, then click Save schedule. Check the next run under Automatic backups. Open Activity for progress or Backup history to see where each copy was stored.
+
+For local backups only, choose This server only. Database managers can edit the frequency from the database’s Backups tab. Admins choose the remote destination.
 
 Up to six rules for each database, each with its own retention. When two fall together, one copy is made and kept for the longer time.
 
@@ -270,13 +284,13 @@ Every 6 hours00:153 days
 Every day03:0030 days
 Every weekSunday, 04:00365 days
 
-Also every hour and every 12 hours. Times are in UTC. The database keeps working while it is copied: the copy is taken in one transaction, consistent across the tables, with views, routines, triggers and events.
+Also every hour and every 12 hours. Times use the time zone displayed on the schedule. The database keeps working while it is copied: the copy is taken in one transaction, consistent across the tables, with views, routines, triggers and events.
 
 Back up now makes one on the spot, with a note, kept until you delete it or for as long as you say; it can leave personal data out. A copy you want to keep whatever the schedule says can be kept from its page.
 
 Elsewhere: S3 and SFTP
 
-A copy next to the data is lost with it. Admins add destinations in Transfers → Connections; then each schedule can send its copies there, with a retention of its own, and keep one here too or not.
+Each schedule can use one remote destination. Leaving remote retention blank sets no automatic expiry there. When you clear Keep a local copy too, Mario removes the local file only after a successful upload.
 
 DestinationNotes
 Amazon S3, Cloudflare R2, DigitalOcean Spaces, Backblaze B2, Wasabi, Hetzner, Scaleway, MinIOPick the provider and the form fills in the endpoint. Any other S3-compatible storage works too.
@@ -293,7 +307,7 @@ Give a destination a password when you add it, and the copies are encrypted on t
 
 Tried, not assumed
 
-With Try every copy, each one is restored into an empty database, its tables and rows are counted, and it is thrown away. The list says when. Any copy can be tried from its page, one downloaded back from S3 included. The checkup points out databases whose copies were never tried, are too old, or live only on this server.
+With Test each scheduled backup, each one is restored into an empty database, its tables and rows are counted, and it is thrown away. The list says when. Any copy can be tried from its page, one downloaded back from S3 included. The checkup points out databases whose copies were never tried, are too old, or live only on this server.
 
 Restore
 
@@ -1882,6 +1896,8 @@ Import databases from other MariaDB and MySQL servers — RDS, Cloud SQL, a mana
 
 Connections
 
+To store scheduled database dumps on S3 or SFTP, go to Backups. For a live database on another server, choose Import or Export. Choose Mirror for a read-only local copy with history.
+
 Transfers → Connections, for admins. A MariaDB or MySQL server needs a host, a port, a user and a password; Mario tries it at once and lists its databases. It can use TLS, and check the certificate of the other side. To read, the user needs SELECT, SHOW VIEW, TRIGGER and LOCK TABLES; to write, all rights on the target database.
 
 The same page holds the S3 and SFTP destinations of the copies. Passwords and keys are stored encrypted, never shown again, and never written to a log.
@@ -1894,11 +1910,13 @@ Databases of MySQL 8 come in too: MariaDB 11.8 knows their collations (utf8mb4_0
 
 Export
 
-From a database here to one there: what the target holds is replaced, after you type its name. It can go without personal data, and with tables only — for managed servers that refuse triggers and routines.
+Choose the destination server, the local source database and the remote database name. Tables with matching names are overwritten. Other remote tables stay in place. You can replace personal data. Tables only skips views, routines, triggers and events on the first run.
 
 On repeat
 
-Repeat it turns a transfer into one that runs by itself, from every minute to every week, or any number of minutes, hours or days. Runs of the same one never overlap. Pause it, run it now, or delete it: the databases stay.
+Check Repeat this transfer and select an interval. Choose Custom interval to enter minutes, hours or days, up to one year. The first run starts immediately.
+
+Open Transfers → Recurring transfers to check the last result and next run, change the frequency, pause or resume a schedule, or run it now. Changing the interval resets the next run time. Removing a schedule leaves both databases intact.
 
  A transfer copies the whole database every time. It is right for a few gigabytes every night, not for keeping two servers identical to the second: that is replication, and Mario does not do it.
 

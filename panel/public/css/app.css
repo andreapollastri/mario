@@ -1882,3 +1882,76 @@ a.stat-tile:hover { border-color: var(--faint); }
 }
 
 .seg-spaced { margin-bottom: 1rem; }
+
+/* Backup schedules and server-to-server transfers */
+.backup-section, #syncs, #runs { scroll-margin-top: calc(var(--bar-height) + 1rem); }
+.backup-section .actions { flex-wrap: wrap; justify-content: flex-start; }
+.schedule-list { max-height: 27rem; overflow-y: auto; }
+.schedule-list > p { display: none; }
+.schedule-list:not(:has(a:not([hidden]))) > p { display: block; }
+.schedule-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) 8rem;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.9rem 0.25rem;
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+.schedule-item + .schedule-item, .sync-row + .sync-row { border-top: 1px solid var(--line); }
+.schedule-item:hover, .transfer-choices a:hover { background: var(--surface); }
+.schedule-item small, .transfer-choices a span { display: block; font-size: 0.8125rem; color: var(--muted); }
+.schedule-time { display: block; }
+.schedule-item .btn { justify-self: end; }
+.plan-step { border-top: 1px solid var(--line); margin-top: 1rem; padding-top: 1rem; }
+.plan-step h3 { margin: 0 0 0.65rem; }
+.plan-step .card-head h3 { margin: 0; }
+.plan-step .form-grid { max-width: none; }
+.plan-step .check { font-weight: 500; }
+.plan-step .check small { font-weight: 400; }
+.plan-step .rules td:last-child { padding-right: 0; text-align: right; }
+.plan-step .rules:not(:has(option[value="weekly"]:checked)) :is(th,td):nth-child(3) { display: none; }
+.plan-step .rules select { width: 100%; }
+#schedule .form-actions { border-top: 1px solid var(--line); padding-top: 1rem; }
+.sync-row { padding: 1rem 0; }
+.sync-row:first-of-type { padding-top: 0; }
+.sync-row:last-child { padding-bottom: 0; }
+.sync-heading, .sync-info { display: flex; flex-wrap: wrap; align-items: center; gap: 0.45rem 1.25rem; overflow-wrap: anywhere; }
+.sync-heading { justify-content: space-between; }
+.sync-heading h3 { margin: 0 0 0.15rem; }
+.sync-info { margin: 0.6rem 0 0.9rem; font-size: 0.8125rem; }
+.sync-row .form-actions { padding: 0.9rem; background: var(--surface); border-radius: var(--radius-sm); }
+.transfer-choices { padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.transfer-choices a { padding: 1.25rem 1.5rem; color: var(--ink); text-decoration: none; }
+.transfer-choices a + a { border-left: 1px solid var(--line); }
+.transfer-choices strong { display: flex; gap: 0.5rem; align-items: center; }
+.transfer-choices svg { width: 1.15rem; height: 1.15rem; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.transfer-options { display: grid; gap: 0.65rem; }
+.transfer-options h3 { margin: 0; }
+.transfer-choices a span { margin-top: 0.25rem; }
+@media (max-width: 760px) {
+  .schedule-item { grid-template-columns: minmax(0, 1fr) auto; gap: 0.2rem 0.5rem; }
+  .schedule-item > span:not(.btn) { grid-column: 1; }
+  .schedule-item .btn { grid-column: 2; grid-row: 1 / 4; }
+  .transfer-choices { grid-template-columns: 1fr; }
+  .transfer-choices a { padding: 0.8rem 1rem; }
+  .transfer-choices a + a { border: 0; border-top: 1px solid var(--line); }
+  .plan-step .rules, .plan-step .rules tbody { display: block; min-width: 0; }
+  .plan-step .rules thead { display: none; }
+  .plan-step .rules tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.65rem; margin-bottom: 0.8rem; align-items: end; }
+  .plan-step .rules tr + tr { border-top: 1px solid var(--line); padding-top: 0.8rem; }
+  .plan-step .rules td { display: block; padding: 0; min-width: 0; }
+  .plan-step .rules td::before { display: block; margin-bottom: 0.25rem; font-size: 0.8rem; font-weight: 500; }
+  .plan-step .rules td:nth-child(1)::before { content: 'How often'; }
+  .plan-step .rules td:nth-child(2)::before { content: 'Time'; }
+  .plan-step .rules td:nth-child(3)::before { content: 'Day'; }
+  .plan-step .rules td:nth-child(4)::before { content: 'Local retention'; }
+  .plan-step .rules tr:not(:has(option[value="weekly"]:checked)) td:nth-child(3) { display: none; }
+  .plan-step .rules select, .plan-step .rules input[type="time"] { min-width: 0; width: 100%; }
+  .plan-step .rules .input-group { max-width: none; }
+  .copy-nav { display: grid; grid-template-columns: repeat(4, minmax(0, auto)); }
+  .copy-nav .tab { font-size: 0.8rem; padding: 0.4rem 0.15rem; text-align: center; }
+}
+@media (max-width: 360px) {
+  .copy-nav { grid-template-columns: repeat(2, 1fr); }
+}

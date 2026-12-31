@@ -14,6 +14,11 @@
         <p class="page-sub">{{ $task->subject() }}</p>
     </div>
     <div class="page-actions">
+        @if (auth()->user()->isAdmin() && in_array($task->kind, ['import', 'export'], true))
+            <a class="btn" href="{{ route('transfers.index') }}{{ $task->sync_id ? '#syncs' : '#runs' }}">Transfers</a>
+        @elseif ($task->database && ! $task->database->isMirror() && in_array($task->kind, ['backup', 'verify', 'restore', 'upload'], true) && auth()->user()->canIn($task->database, \App\Access\DatabaseRole::Manager))
+            <a class="btn" href="{{ route('databases.backups', $task->database) }}#history">Backup history</a>
+        @endif
         @if ($task->isActive())
             <form method="POST" action="{{ route('tasks.cancel', $task) }}" class="inline-form" data-confirm="What it has done so far is thrown away; the databases stay as they are." data-confirm-title="Stop it?" data-confirm-label="Stop" data-confirm-danger>@csrf<button type="submit" class="btn btn-danger" @disabled($task->cancel_requested_at !== null)>Stop</button></form>
         @endif
