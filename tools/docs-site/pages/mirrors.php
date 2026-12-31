@@ -26,10 +26,24 @@ return [
 </ul>
 
 <h2 id="make">Make one</h2>
-<p><em>Transfers → Mirrors → New mirror</em>, or the <em>Mirrors</em> tab of a database. Choose where the source is — this server, or <a href="/docs/transfers/#connections">another MariaDB or MySQL server</a> — then the database, a name, one or more rules — every hour, 6 or 12 hours, every day, every week — and for how many days to keep each state. By default every day at 04:00, kept for 14 days. Admins make mirrors.</p>
+<p><em>Transfers → Mirrors → New mirror</em>, or the <em>Mirrors</em> tab of a database. Choose where the source is — this server, or <a href="/docs/transfers/#connections">another MariaDB or MySQL server</a> — then the database, a name, and <a href="#when">when it refreshes</a>. By default every day at 04:00, and each version stays 14 days. Admins make mirrors.</p>
 <?= shot('mirrors', 'The Mirrors page: shop_dev follows shop, how old it is, how many versions it keeps and when it refreshes next') ?>
 <p>The page lists every mirror with its source, how old its data is, how many versions it keeps and when it refreshes next. <strong>Refresh now</strong> does not wait for the schedule.</p>
 <p>It has its own addresses and users, like any database. Whatever scope a user has, on a mirror it is <strong>Read</strong>: only Mario writes there. Triggers and events are not copied: a mirror does nothing by itself.</p>
+
+<h2 id="when">When it refreshes, and how far back you can go</h2>
+<?= shot('mirror-new', 'The form of a new mirror with three frequencies: every day, every week and every hour, and below each one how many versions it keeps') ?>
+<p>Each refresh leaves a <strong>version</strong> in the history. A frequency says when, and for how long its versions stay. Below it the form says what comes of it: at what times, how far back you can go, and how many versions that makes.</p>
+<?= table(['Refresh it', 'It asks', 'It suggests'], [
+    ['Every hour', 'The minute: at 15, it runs at 00:15, 01:15, 02:15…', '24 hours: 24 versions'],
+    ['Every 6 hours', 'The first time: from 04:00, also at 10:00, 16:00 and 22:00', '3 days: 12 versions'],
+    ['Every 12 hours', 'The first time: from 04:00, also at 16:00', '7 days: 14 versions'],
+    ['Every day', 'The time', '14 days: 14 versions'],
+    ['Every week', 'The day and the time', '2 months: 8 versions'],
+]) ?>
+<p>Keep them for hours, days, weeks or months: from 1 hour to 10 years. A month is 30 days. Every version is a whole copy of the database, compressed, so many versions take much disk.</p>
+<p>Up to six frequencies together. Every hour for a day, every day for two weeks and every week for two months is a good set: close by, you can choose the hour; far back, the week. When two fall together, one version is made and stays for the longer time. If a version goes before the next one comes, the form warns you.</p>
+<p>Times are in the time zone of the server, <code>APP_TIMEZONE</code>. If yours is another one, the form says what time that is where you are.</p>
 
 <h2 id="refresh">What a refresh does</h2>
 <ol>
@@ -37,11 +51,11 @@ return [
   <li><strong>Checks for losses</strong>: see <a href="#freeze">below</a>.</li>
   <li><strong>Prepares the new version beside the old one</strong>, in a temporary database. Applications go on reading the old one.</li>
   <li><strong>Exchanges all the tables in one statement.</strong> Nobody ever sees half a copy.</li>
-  <li><strong>Keeps the copy</strong> in the history, for as long as its rule says.</li>
+  <li><strong>Keeps the copy</strong> in the history, for as long as its frequency says.</li>
 </ol>
 
 <h2 id="history">History</h2>
-<p>Each run keeps its copy. Restore one into the source, or into a new database, or download it. Old ones expire by their rule.</p>
+<p>Each run keeps its copy. Restore one into the source, or into a new database, or download it. Old ones go by themselves, when the time of their frequency is over.</p>
 
 <h2 id="freeze">It freezes</h2>
 <p>If the source suddenly has far fewer rows or tables — a quarter of them gone — the mirror does <strong>not</strong> follow. It keeps what it had, nothing in its history expires, and the admins <a href="/docs/notifications/">are told</a>. Then a person decides:</p>

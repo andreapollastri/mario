@@ -8,6 +8,12 @@ return [
     'og' => ['title' => 'Mario {1.2}', 'kicker' => 'Docs · Start'],
     'body' => function () { ?>
 
+<h2 id="v1-2-1">1.2.1</h2>
+<div class="defs">
+  <dl><dt>Schedules that say what they do</dt><dd>When mirrors refresh and backups are made reads as a sentence, and asks only what matters: for every hour, the minute. Below: at what times, how far back you can go, how many versions stay. <a href="/docs/mirrors/#when">When it refreshes</a></dd></dl>
+  <dl><dt>Hours, days, weeks or months</dt><dd>Keep the copies of every hour for 12 hours, and those of every week for 3 months. The API has <code>keep_hours</code> beside <code>keep_days</code>. <a href="/docs/backups/#schedule">Schedule a database backup</a></dd></dl>
+</div>
+
 <h2 id="v1-2-0">1.2.0</h2>
 <div class="defs">
   <dl><dt>The whole server works for MariaDB</dt><dd>When copies, imports and applications want the processor together, MariaDB comes first: it keeps more than 80% of its speed, where it kept half. Short of memory, a copy ends before it does. <a href="/docs/performance/#server">The rest of the server</a></dd></dl>

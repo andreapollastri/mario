@@ -37,7 +37,7 @@
     <div data-when-enabled>
     <section class="plan-step">
         <h3>1. When?</h3>
-        @include('partials.rules', ['keeps' => 'Keep here for'])
+        @include('partials.rules', ['verb' => 'Copy it', 'keeps' => 'and keep it here for', 'saved' => $plan !== null])
         <p class="field-hint" data-remote-only hidden>Copies do not stay on this server: this time counts for the ones that could not be sent.</p>
     </section>
 
@@ -57,12 +57,8 @@
                     <p class="field-hint"><a href="{{ route('backups.destinations') }}">All destinations</a></p>
                 </div>
                 <div class="field" data-remote-options>
-                    <label for="remote-keep">Keep it there for</label>
-                    <div class="input-group">
-                        <input type="number" id="remote-keep" name="remote_keep_days" value="{{ old('remote_keep_days', $plan?->remote_keep_days) }}" min="1" max="3650" placeholder="for good">
-                        <span class="input-suffix">days</span>
-                    </div>
-                    @error('remote_keep_days') <p class="field-error">{{ $message }}</p> @enderror
+                    <label for="remote-keep">Keep it there for <span class="muted text-sm">— empty: until you delete it</span></label>
+                    @include('partials.keep', ['id' => 'remote-keep', 'name' => 'remote_keep', 'days' => $plan?->remote_keep_days])
                 </div>
                 <div class="field field-wide" data-remote-options>
                     <input type="hidden" name="keep_local" value="0">
@@ -107,7 +103,7 @@
 <dialog id="backup-now" aria-labelledby="backup-now-title"><form method="POST" action="{{ route('backups.store', $database) }}">@csrf
     <div class="dialog-body"><h2 class="dialog-title" id="backup-now-title">Back up {{ $database->name }}</h2><p>This creates one copy now. Your automatic schedule stays the same.</p>
         <div class="field" style="margin-top:1rem"><label for="backup-note">Note</label><input type="text" id="backup-note" name="note" maxlength="200" placeholder="Before the release"></div>
-        <div class="field"><label for="backup-keep">Keep it for <span class="muted text-sm">— empty: until you delete it</span></label><div class="input-group"><input type="number" id="backup-keep" name="keep_days" min="1" max="3650"><span class="input-suffix">days</span></div></div>
+        <div class="field"><label for="backup-keep">Keep it for <span class="muted text-sm">— empty: until you delete it</span></label>@include('partials.keep', ['id' => 'backup-keep', 'name' => 'keep', 'days' => null])</div>
         @if ($isAdmin && $destinations !== [])<div class="field"><label for="backup-connection">Storage destination</label><select id="backup-connection" name="connection_id"><option value="">This server only</option>@foreach ($destinations as $destination)<option value="{{ $destination['id'] }}" @selected($plan?->connection_id === $destination['id'])>{{ $destination['name'] }}</option>@endforeach</select></div>
         @elseif ($plan?->remote)<label class="checkbox-inline"><input type="checkbox" name="connection_id" value="{{ $plan->connection_id }}" checked> Send it to {{ $plan->remote->name }} too</label>@endif
         <label class="checkbox-inline"><input type="checkbox" name="anonymize" value="1"> Without personal data</label>

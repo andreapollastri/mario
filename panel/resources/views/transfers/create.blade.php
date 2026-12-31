@@ -44,6 +44,7 @@
             <label class="seg-option"><input type="radio" name="repeat" value="1" @checked(old('repeat'))><strong>On a schedule</strong><span>It starts now, then does the same at each interval.</span></label>
         </fieldset>
         <div data-show-if="repeat=1" class="form-row">@include('partials.interval-fields', ['minutes' => 1440])</div>
+        <p class="field-hint" data-show-if="repeat=1">The time counts from now: with “Every day”, it runs each day at about this time.</p>
         @error('interval') <p class="field-error">{{ $message }}</p> @enderror
         @unless ($import)<label class="check"><input type="checkbox" name="anonymize" value="1" @checked(old('anonymize'))><span>Replace personal data<small>Names, emails and the rest become invented ones before they leave, as the Anonymization tab of the database says.</small></span></label>@endunless
         <label class="check"><input type="checkbox" name="tables_only" value="1" @checked(old('tables_only'))><span>Tables only<small>Without views, routines, triggers and events: for when they do not work on the other side.</small></span></label>

@@ -6,6 +6,7 @@ use Cron\CronExpression;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Schedules written as rules an admin can read: every hour (at a minute), every 6 or 12 hours,
@@ -21,6 +22,9 @@ class RuleSchedule
         'daily' => 'Every day',
         'weekly' => 'Every week',
     ];
+
+    /** Hours to keep the copies of a rule, until somebody chooses: the more they are, the sooner they go. */
+    public const array SUGGESTED = ['hourly' => 24, '6h' => 72, '12h' => 168, 'daily' => 336, 'weekly' => 1440];
 
     public const DAYS = [1 => 'Monday', 2 => 'Tuesday', 3 => 'Wednesday', 4 => 'Thursday', 5 => 'Friday', 6 => 'Saturday', 7 => 'Sunday'];
 
@@ -70,20 +74,35 @@ class RuleSchedule
     /**
      * The rule whose time came since the last run: of several, the one whose copy is kept longest.
      *
-     * @param  list<array{every: string, at?: string, day?: int, keep_days?: int}>  $rules
-     * @return array{every: string, at?: string, day?: int, keep_days?: int}|null
+     * @param  list<array{every: string, at?: string, day?: int, keep_days?: int, keep_hours?: int}>  $rules
+     * @return array{every: string, at?: string, day?: int, keep_days?: int, keep_hours?: int}|null
      */
     public static function due(array $rules, Carbon $since, Carbon $now): ?array
     {
-        return collect($rules)->filter(fn (array $rule): bool => self::dueSince($rule, $since, $now))->sortByDesc(fn (array $rule): int => (int) ($rule['keep_days'] ?? 0))->first();
+        return collect($rules)->filter(fn (array $rule): bool => self::dueSince($rule, $since, $now))->sortByDesc(self::keepHours(...))->first();
+    }
+
+    /**
+     * How long the copy of a rule is kept. The days are always there, for who reads them from the API;
+     * the hours only when they are not whole days.
+     *
+     * @param  array{keep_days?: int, keep_hours?: int}  $rule
+     */
+    public static function keepHours(array $rule): int
+    {
+        return (int) ($rule['keep_hours'] ?? ($rule['keep_days'] ?? 14) * 24);
     }
 
     public const int MAX_RULES = 6;
 
+    private const string HOW_LONG = 'Say how long to keep the copies of each frequency: from 1 hour to 10 years.';
+
     /**
-     * The rules of a form or of the API. Rows left empty in the form are not rules.
+     * The rules of a form or of the API. Rows left empty in the form are not rules. The form sends the
+     * minute of an hourly rule, and how long as a number and a unit; the API sends at, and keep_days or
+     * keep_hours.
      *
-     * @return list<array{every: string, at: string, day?: int, keep_days: int}>
+     * @return list<array{every: string, at: string, day?: int, keep_days: int, keep_hours?: int}>
      */
     public static function fromRequest(Request $request): array
     {
@@ -97,19 +116,49 @@ class RuleSchedule
             'rules.*' => ['array'],
             'rules.*.every' => ['required', Rule::in(array_keys(self::EVERY))],
             'rules.*.at' => ['nullable', 'date_format:H:i'],
+            'rules.*.minute' => ['nullable', 'integer', 'between:0,59'],
             'rules.*.day' => ['nullable', 'integer', 'between:1,7'],
-            'rules.*.keep_days' => ['required', 'integer', 'between:1,3650'],
+            'rules.*.keep' => ['nullable', 'integer', 'min:1'],
+            'rules.*.unit' => ['nullable', Rule::in(array_keys(Retention::UNITS))],
+            'rules.*.keep_days' => ['nullable', 'integer', 'between:1,'.Retention::MAX_DAYS],
+            'rules.*.keep_hours' => ['nullable', 'integer', 'between:1,'.Retention::MAX_HOURS],
         ], [
-            'rules.*.keep_days.*' => 'Say how many days to keep the copies of each rule: from 1 to 3650.',
+            'rules.*.keep.*' => self::HOW_LONG,
+            'rules.*.keep_days.*' => self::HOW_LONG,
+            'rules.*.keep_hours.*' => self::HOW_LONG,
             'rules.*.at.*' => 'Type the time as 04:00.',
+            'rules.*.minute.*' => 'The minute goes from 0 to 59.',
         ]);
 
-        return array_values(array_map(fn (array $rule): array => [
+        $rules = array_values((array) $request->input('rules', []));
+
+        return array_map(self::normalize(...), $rules, array_keys($rules));
+    }
+
+    /**
+     * @param  array<string, mixed>  $rule  validated
+     * @return array{every: string, at: string, day?: int, keep_days: int, keep_hours?: int}
+     */
+    private static function normalize(array $rule, int $index): array
+    {
+        $hours = match (true) {
+            filled($rule['keep'] ?? null) => Retention::hours($rule['keep'], $rule['unit'] ?? 'days'),
+            filled($rule['keep_hours'] ?? null) => (int) $rule['keep_hours'],
+            filled($rule['keep_days'] ?? null) => (int) $rule['keep_days'] * 24,
+            default => null,
+        };
+        if ($hours === null) {
+            throw ValidationException::withMessages(["rules.{$index}.keep_days" => self::HOW_LONG]);
+        }
+        $minute = $rule['every'] === 'hourly' && filled($rule['minute'] ?? null) ? sprintf('00:%02d', $rule['minute']) : null;
+
+        return [
             'every' => (string) $rule['every'],
-            'at' => (string) ($rule['at'] ?? '04:00'),
+            'at' => $minute ?? (string) ($rule['at'] ?? '04:00'),
             ...($rule['every'] === 'weekly' ? ['day' => (int) ($rule['day'] ?? 1)] : []),
-            'keep_days' => (int) $rule['keep_days'],
-        ], (array) $request->input('rules', [])));
+            'keep_days' => (int) ceil($hours / 24),
+            ...($hours % 24 === 0 ? [] : ['keep_hours' => $hours]),
+        ];
     }
 
     public static function describe(array $rule): string
@@ -123,6 +172,12 @@ class RuleSchedule
             'weekly' => 'every '.(self::DAYS[(int) ($rule['day'] ?? 1)] ?? 'Monday').' at '.$at,
             default => 'every day at '.$at,
         };
+    }
+
+    /** "every day at 04:00, kept for 14 days". */
+    public static function describeKept(array $rule): string
+    {
+        return self::describe($rule).', kept for '.Retention::words(self::keepHours($rule), $rule['every']);
     }
 
     private static function timezone(): string

@@ -18,6 +18,7 @@ use App\Models\Connection;
 use App\Models\Database;
 use App\Models\Task;
 use App\Support\DatabaseInput;
+use App\Support\Retention;
 use App\Tasks\Tasks;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -95,13 +96,12 @@ class BackupController extends Controller
     {
         $data = $request->validate([
             'note' => ['nullable', 'string', 'max:200'],
-            'keep_days' => ['nullable', 'integer', 'between:1,3650'],
             'anonymize' => ['nullable', 'boolean'],
             'verify' => ['nullable', 'boolean'],
             'connection_id' => ['nullable', 'integer'],
         ]);
         $this->tasks->backup($database, $request->user(), [
-            'note' => $data['note'] ?? null, 'keep_days' => $data['keep_days'] ?? null,
+            'note' => $data['note'] ?? null, 'keep_days' => Retention::days($request, 'keep'),
             'anonymize' => $request->boolean('anonymize'), 'verify' => $request->boolean('verify'),
             'connection_id' => self::destination($request, $database),
         ]);

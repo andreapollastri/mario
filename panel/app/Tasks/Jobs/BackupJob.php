@@ -20,7 +20,7 @@ use Throwable;
 /**
  * Copy a database; then, when asked, send the copy to S3 or SFTP and try restoring it.
  *
- * Input: kind, keep_days, note, anonymize, connection_id, remote_keep_days, keep_local, verify, drop.
+ * Input: kind, keep_days or keep_hours, note, anonymize, connection_id, remote_keep_days, keep_local, verify, drop.
  */
 class BackupJob implements Job
 {
@@ -34,6 +34,7 @@ class BackupJob implements Job
         $backup = $this->backups->make($database, Endpoint::server($database->name), [
             'kind' => $input['kind'] ?? 'manual',
             'keep_days' => $input['keep_days'] ?? null,
+            'keep_hours' => $input['keep_hours'] ?? null,
             'note' => $input['note'] ?? null,
             'user' => $task->user,
         ], ($input['anonymize'] ?? false) ? Anonymizer::for($database) : null, $progress);

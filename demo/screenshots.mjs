@@ -37,6 +37,7 @@ const PAGES = {
   'backup-schedule': ['/databases/shop/backups', { tall: 1190, then: (page) => page.locator('#schedule > summary').click() }],
   'backups-overview': ['/backups', { tall: 1000 }],
   mirror: ['/databases/shop_dev/mirror', { tall: 1200 }],
+  'mirror-new': ['/databases/shop/mirror', { only: 'form[data-schedule]', then: frequencies }],
   anonymization: ['/databases/shop/anonymization', { tall: 1200 }],
   usage: ['/databases/shop?range=7d', { tall: 1400 }],
   problems: ['/databases/shop/monitor', { tall: 1300 }],
@@ -78,6 +79,15 @@ async function runQuery(page) {
   await page.waitForLoadState('networkidle');
   const run = page.locator('button', { hasText: /^\s*Run/ }).first();
   if (await run.count()) await run.click();
+}
+
+/** The frequencies a new mirror could have: one a day, one a week, one an hour. */
+async function frequencies(page) {
+  await page.evaluate(() => { document.querySelector('header.bar').style.position = 'static'; });
+  await page.click('[data-add-rule]');
+  await page.click('[data-add-rule]');
+  await page.locator('[data-rule]:not([hidden]) [data-every]').last().selectOption('hourly');
+  await page.evaluate(() => document.activeElement.blur());
 }
 
 async function diagnose(page) {

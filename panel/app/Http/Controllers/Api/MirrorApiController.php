@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Database;
 use App\Models\Mirror;
 use App\Models\Task;
+use App\Support\RuleSchedule;
 use App\Tasks\Tasks;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -59,7 +60,7 @@ class MirrorApiController extends Controller
     {
         $mirror = $database->mirror ?? abort(404);
 
-        return response()->json(['task' => $this->tasks->refresh($database, (int) ($mirror->rules[0]['keep_days'] ?? 14), $request->user(), $accept)->toApi()], 202);
+        return response()->json(['task' => $this->tasks->refresh($database, RuleSchedule::keepHours($mirror->rules[0] ?? []), $request->user(), $accept)->toApi()], 202);
     }
 
     private function created(Database $mirror): JsonResponse

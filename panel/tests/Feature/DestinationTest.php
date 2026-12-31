@@ -84,7 +84,7 @@ class DestinationTest extends TestCase
         $shop = $this->shop();
         $shop->plan()->create(['rules' => BackupPlan::DEFAULT_RULES, 'connection_id' => $connection->id, 'remote_keep_days' => 30, 'keep_local' => false]);
 
-        $task = app(Tasks::class)->scheduledBackup($shop->plan()->sole(), 7);
+        $task = app(Tasks::class)->scheduledBackup($shop->plan()->sole(), 7 * 24);
         $this->assertSame(Task::COMPLETED, $task->status, (string) $task->message);
         $backup = Backup::query()->sole();
         $this->assertNull($backup->path);

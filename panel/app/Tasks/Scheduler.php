@@ -26,7 +26,7 @@ class Scheduler
             $rule = RuleSchedule::due($plan->rules, $plan->last_due_at ?? $plan->created_at, $now);
             if ($rule !== null && $plan->database !== null) {
                 $plan->forceFill(['last_due_at' => $now])->saveQuietly();
-                $this->tasks->scheduledBackup($plan, (int) ($rule['keep_days'] ?? 7));
+                $this->tasks->scheduledBackup($plan, RuleSchedule::keepHours($rule));
             }
         }
 
@@ -34,7 +34,7 @@ class Scheduler
             $rule = RuleSchedule::due($mirror->rules, $mirror->last_due_at ?? $mirror->created_at, $now);
             if ($rule !== null && $mirror->database !== null) {
                 $mirror->forceFill(['last_due_at' => $now])->saveQuietly();
-                $this->tasks->refresh($mirror->database, (int) ($rule['keep_days'] ?? 14));
+                $this->tasks->refresh($mirror->database, RuleSchedule::keepHours($rule));
             }
         }
 

@@ -213,7 +213,7 @@ class CopiesTest extends TestCase
         $shop = $this->shop();
         $mirror = $this->mirror($shop);
 
-        $task = app(Tasks::class)->refresh($mirror, 14);
+        $task = app(Tasks::class)->refresh($mirror, 14 * 24);
         $this->assertSame(Task::COMPLETED, $task->status, (string) $task->message);
         $source = $this->contents('mt_shop');
         $copy = $this->contents('mt_mirror');
@@ -223,7 +223,7 @@ class CopiesTest extends TestCase
         $this->sql($shop, "INSERT INTO log VALUES (NOW(), 'new')");
         $this->sql($shop, 'CREATE TABLE added (id INT)');
         $this->sql($shop, 'DROP VIEW best_customers');
-        app(Tasks::class)->refresh($mirror, 14);
+        app(Tasks::class)->refresh($mirror, 14 * 24);
         $this->assertSame($this->contents('mt_shop')['BASE TABLE log'], $this->contents('mt_mirror')['BASE TABLE log']);
         $this->assertArrayHasKey('BASE TABLE added', $this->contents('mt_mirror'));
         $this->assertArrayNotHasKey('VIEW best_customers', $this->contents('mt_mirror'));
@@ -236,20 +236,20 @@ class CopiesTest extends TestCase
         config(['mario.mirrors.freeze_min_rows' => 2]);
         $shop = $this->shop();
         $mirror = $this->mirror($shop);
-        app(Tasks::class)->refresh($mirror, 14);
+        app(Tasks::class)->refresh($mirror, 14 * 24);
         $good = $this->contents('mt_mirror');
 
         $this->sql($shop, 'DROP TABLE order_lines');
         $this->sql($shop, 'DROP VIEW best_customers');
         $this->sql($shop, 'DROP TABLE orders');
-        app(Tasks::class)->refresh($mirror, 14);
+        app(Tasks::class)->refresh($mirror, 14 * 24);
 
         $this->assertTrue($mirror->mirror->refresh()->frozen());
         $this->assertStringContainsString('tables', $mirror->mirror->frozen_reason);
         $this->assertSame($good, $this->contents('mt_mirror'));
 
         // Somebody looked, and it is fine.
-        $task = app(Tasks::class)->refresh($mirror, 14, null, true);
+        $task = app(Tasks::class)->refresh($mirror, 14 * 24, null, true);
         $this->assertSame(Task::COMPLETED, $task->status, (string) $task->message);
         $this->assertFalse($mirror->mirror->refresh()->frozen());
         $this->assertArrayNotHasKey('BASE TABLE orders', $this->contents('mt_mirror'));
@@ -259,7 +259,7 @@ class CopiesTest extends TestCase
     {
         $shop = $this->shop();
         $mirror = $this->mirror($shop, ['anonymize' => true]);
-        $task = app(Tasks::class)->refresh($mirror, 14);
+        $task = app(Tasks::class)->refresh($mirror, 14 * 24);
         $this->assertSame(Task::COMPLETED, $task->status, (string) $task->message);
 
         $this->assertSame([], array_intersect(array_column($this->contents('mt_shop')['BASE TABLE customers'], 'email'), array_column($this->contents('mt_mirror')['BASE TABLE customers'], 'email')));

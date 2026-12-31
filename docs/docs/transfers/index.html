@@ -39,7 +39,7 @@
 <a class="skip" href="#main">Skip to content</a>
 <header class="site-header">
   <div class="header-in">
-    <a class="brand" href="/" aria-label="Mario — home"><svg class="logo " viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7" class="logo-bg"/><g class="logo-st" transform="translate(6.4 6.4) scale(.8)" fill="none" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.66 3.58 3 8 3s8-1.34 8-3V5"/><path d="M4 12c0 1.66 3.58 3 8 3s8-1.34 8-3"/></g></svg><span>Mario</span><span class="ver">v1.2.0</span></a>
+    <a class="brand" href="/" aria-label="Mario — home"><svg class="logo " viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7" class="logo-bg"/><g class="logo-st" transform="translate(6.4 6.4) scale(.8)" fill="none" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.66 3.58 3 8 3s8-1.34 8-3V5"/><path d="M4 12c0 1.66 3.58 3 8 3s8-1.34 8-3"/></g></svg><span>Mario</span><span class="ver">v1.2.1</span></a>
     <nav class="main-nav" aria-label="Main">
       <a href="/docs/" aria-current="page">Docs</a><a href="/docs/quickstart/">Quickstart</a><a href="/docs/problems/">Monitor</a><a href="/docs/api/">API</a><a href="/docs/whats-new/">What’s new</a>    </nav>
     <div class="header-actions">
@@ -86,7 +86,7 @@
 <h3 id="export">Export<a class="anchor" href="#export" aria-label="Link to this section">#</a></h3>
 <p>Into a database of the other server, or a new name if its user can create databases. <strong>Tables with the same name there are replaced</strong>; the others stay. <strong>Replace personal data</strong> does it before anything leaves. <strong>Tables only</strong> leaves out views, routines, triggers and events, for when they do not work on the other side.</p>
 <h2 id="repeat">On repeat<a class="anchor" href="#repeat" aria-label="Link to this section">#</a></h2>
-<p>Choose <strong>On a schedule</strong> and an interval, from one minute to a year. The first run starts at once, and each one does the same over what the last one wrote. One that fails is tried again after 10 and after 30 minutes.</p>
+<p>Choose <strong>On a schedule</strong> and an interval, from one minute to a year. The first run starts at once, and the time counts from there: with <em>Every day</em>, it runs each day at about that time. Each run does the same over what the last one wrote. One that fails is tried again after 10 and after 30 minutes.</p>
 <p><em>Transfers</em> lists them under <strong>Recurring</strong>: what goes where, how the last run went, when the next one comes. <strong>Edit</strong> changes how often, the database on the other side and the options; <strong>Pause</strong> stops them for a while; <strong>Remove</strong> leaves both databases as they are.</p>
 <div class="callout note"><svg class="" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 16v-4M12 8h.01"/></svg><div><p>A transfer copies the whole database every time. It is right for a few gigabytes every night, not for keeping two servers identical to the second: that is replication, and Mario does not do it.</p></div></div>    </article>
     <nav class="pager" aria-label="Next and previous">

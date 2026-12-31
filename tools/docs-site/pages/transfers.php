@@ -27,7 +27,7 @@ return [
 <p>Into a database of the other server, or a new name if its user can create databases. <strong>Tables with the same name there are replaced</strong>; the others stay. <strong>Replace personal data</strong> does it before anything leaves. <strong>Tables only</strong> leaves out views, routines, triggers and events, for when they do not work on the other side.</p>
 
 <h2 id="repeat">On repeat</h2>
-<p>Choose <strong>On a schedule</strong> and an interval, from one minute to a year. The first run starts at once, and each one does the same over what the last one wrote. One that fails is tried again after 10 and after 30 minutes.</p>
+<p>Choose <strong>On a schedule</strong> and an interval, from one minute to a year. The first run starts at once, and the time counts from there: with <em>Every day</em>, it runs each day at about that time. Each run does the same over what the last one wrote. One that fails is tried again after 10 and after 30 minutes.</p>
 <p><em>Transfers</em> lists them under <strong>Recurring</strong>: what goes where, how the last run went, when the next one comes. <strong>Edit</strong> changes how often, the database on the other side and the options; <strong>Pause</strong> stops them for a while; <strong>Remove</strong> leaves both databases as they are.</p>
 <?= callout('<p>A transfer copies the whole database every time. It is right for a few gigabytes every night, not for keeping two servers identical to the second: that is replication, and Mario does not do it.</p>', 'note') ?>
 <?php },
