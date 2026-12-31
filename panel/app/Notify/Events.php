@@ -30,6 +30,7 @@ final class Events
         'task.failed' => ['errors', 'A restore, a duplicate or a transfer failed', 'error', true],
         'update.failed' => ['errors', 'An update failed', 'error', true],
         'engine.down' => ['errors', 'MariaDB does not answer', 'error', true],
+        'worker.down' => ['errors', 'No worker is there: backups and transfers wait', 'error', true],
         'server.restarted' => ['errors', 'MariaDB was restarted', 'warning', true],
         'queries.slow' => ['performance', 'A database has many slow queries', 'warning', true],
         'query.long' => ['performance', 'A query has been running for too long', 'warning', true],

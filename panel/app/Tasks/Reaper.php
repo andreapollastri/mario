@@ -2,6 +2,7 @@
 
 namespace App\Tasks;
 
+use App\Copies\BackupStore;
 use App\Copies\Scratch;
 use App\Jobs\RunTask;
 use App\Models\Task;
@@ -19,12 +20,18 @@ class Reaper
     /** A task that waits this long with nothing in the queue lost its job. */
     private const int LOST_JOB_MINUTES = 5;
 
-    public function __construct(private Runner $runner, private Workers $workers) {}
+    public function __construct(private Runner $runner, private Workers $workers, private BackupStore $store) {}
 
     public function reap(): void
     {
         $lost = Task::query()->where('status', Task::RUNNING)->get()->reject($this->alive(...));
-        $lost->each(fn (Task $task) => $this->runner->lost($task));
+        foreach ($lost as $task) {
+            $this->runner->lost($task);
+            // The next one on this database starts writing only now that this one is over.
+            if (! $task->isLight() && $task->database_name !== null) {
+                $this->store->sweepPartial($task->database_name);
+            }
+        }
 
         if ($lost->isNotEmpty() && Task::query()->active()->doesntExist()) {
             try {

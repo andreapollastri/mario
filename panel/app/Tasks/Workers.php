@@ -84,6 +84,14 @@ class Workers
         return $at === null ? null : Carbon::parse($at);
     }
 
+    /** Away for long enough to tell somebody: an update takes them away for a moment. */
+    public function missing(): bool
+    {
+        $since = $this->lastSeen() ?? Task::query()->active()->oldest('id')->first()?->created_at;
+
+        return ! $this->working() && $since !== null && $since->lt(now()->subMinutes(5));
+    }
+
     /**
      * What the pages and the command line show.
      *

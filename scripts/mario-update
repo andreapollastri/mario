@@ -295,10 +295,15 @@ db_backup() {
     say "panel database backed up to $BACKUP"
 }
 
-# db_restore FILE — the panel's database exactly as backed up
+# db_restore FILE — the panel's database exactly as backed up. SQLite does it, because the workers keep
+# the database open: with the files replaced under them they would go on with the ones that are gone,
+# doing nothing, and could write those over the restored ones when they end.
 db_restore() {
-    local db; db=$(sqlite_path)
-    gunzip -c "$1" > "$db.restore" && cat "$db.restore" > "$db" && rm -f "$db.restore" "$db-wal" "$db-shm"
+    local db tmp ok=0
+    db=$(sqlite_path); tmp=$(mktemp)
+    if gunzip -c "$1" > "$tmp" && sqlite3 "$db" ".timeout 30000" ".restore '$tmp'"; then ok=1; fi
+    rm -f "$tmp"
+    [ "$ok" = 1 ]
 }
 
 prune_backups() { # the newest KEEP_BACKUPS of each kind

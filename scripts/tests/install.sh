@@ -27,6 +27,15 @@ fail() { echo "  FAILED: $*" >&2; on tail -n 40 /var/log/mario-update.log 2>/dev
 is() { if [ "$1" = "$2" ]; then pass "$3"; else fail "$3: \"$1\" instead of \"$2\""; fi; }
 # wait_for SECONDS JQ_FILTER FILE — until the state of a tool is not "running" any more
 wait_for() { on bash -c "for _ in \$(seq $1); do sleep 1; [ \"\$(jq -r '$2' $3)\" = running ] || break; done; jq -r '$2' $3"; }
+# workers NUMBER — how many run, once they are that many or after a while
+workers() { on bash -c "for _ in \$(seq 20); do n=\$(supervisorctl status | grep -c '^mario-.* RUNNING' || true); [ \"\$n\" != $1 ] || break; sleep 1; done; echo \"\$n\""; }
+# copy — ask for a copy of the database, and say how it went
+copy() {
+    local task status=''; task=$(api /databases/shop/backups -X POST | jq -r '.task.id // empty')
+    [ -n "$task" ] || { echo "not asked for"; return; }
+    for _ in $(seq 40); do status=$(api "/tasks/$task" | jq -r .data.status); case "$status" in pending|running) sleep 1 ;; *) break ;; esac; done
+    echo "$status"
+}
 
 # The project as it is on this disk, committed as the next release ($VERSION) in a repository of its own.
 release() {
@@ -64,9 +73,11 @@ step "The installer, as in curl … | bash"
 docker exec -i -e https_proxy="$PROXY" -e MARIO_REPO=/srv/mario.git "$NAME" bash -s -- \
     --database db.example.com --panel panel.example.com --email admin@example.com --internal-tls --yes < scripts/autoinstall.sh | tee "$WORK/install.log"
 grep -q "Mario is ready" "$WORK/install.log" || fail "the installer did not finish"
+else
+on bash -c 'echo "127.0.0.1 db.example.com panel.example.com" >> /etc/hosts; mario domains set --database db.example.com --panel panel.example.com' | tail -n1
 fi
 is "$(on systemctl --failed --no-legend --plain | awk '{print $1}' | paste -sd' ' -)" "" "every service runs"
-is "$(on systemctl is-active mariadb caddy cron mario-tune.timer mario-firewall 2>/dev/null | sort -u | paste -sd' ' -)" active "MariaDB, Caddy, cron, the tuning and the firewall are on"
+is "$(on systemctl is-active mariadb caddy cron supervisor mario-tune.timer mario-firewall 2>/dev/null | sort -u | paste -sd' ' -)" active "MariaDB, Caddy, cron, Supervisor, the tuning and the firewall are on"
 on sed -i "s#^MARIO_REPO=.*#MARIO_REPO=/srv/mario.git#" /etc/mario/update.env
 on mario status
 
@@ -92,18 +103,29 @@ on mario firewall off >/dev/null
 [[ "$(knock)" == *"not allowed"* ]] && pass "without the firewall, MariaDB itself refuses it" || fail "without the firewall: $(knock)"
 on mario firewall on >/dev/null
 is "$(on mariadb --no-defaults --protocol=tcp -h 127.0.0.1 --skip-ssl -u shop_app "-p$PASSWORD" shop -N -e 'SELECT 1' 2>&1)" 1 "applications on the server itself always get in"
-is "$(api /databases/shop/backups -X POST | jq -r '.data.status // .task.status // .message' | head -c 200 | grep -c .)" 1 "a copy starts"
+
+step "What takes time"
+is "$(workers 3)" 3 "two workers for the copies and one for the monitor, kept running by Supervisor"
+is "$(copy)" completed "one of them makes a copy"
+on bash -c 'kill -9 $(supervisorctl pid mario-copies-1)'
+is "$(workers 3)" 3 "a worker that dies is started again"
+is "$(on systemctl is-enabled supervisor)" enabled "and they come back with the server"
 
 step "What the panel asks root for"
 is "$(on bash -c 'cd / && echo "{\"memory\": 30, \"profile\": \"safe\"}" | sudo -u www-data sudo -n /usr/local/bin/mario tune configure >/dev/null 2>&1; mariadb -N -e "SELECT @@innodb_flush_log_at_trx_commit"')" 1 "MariaDB is set another way, without a restart"
 on bash -c 'cd / && echo "{\"memory\": null, \"profile\": \"fast\"}" | sudo -u www-data sudo -n /usr/local/bin/mario tune configure >/dev/null 2>&1'
 is "$(on bash -c 'cd / && sudo -u www-data sudo -n /usr/local/bin/mario tune set memory=5 2>&1 | grep -c "password is required\|not allowed"')" 1 "and nothing else"
+on bash -c 'cd / && echo "{\"workers\": 3}" | sudo -u www-data sudo -n /usr/local/bin/mario workers configure' >/dev/null
+is "$(workers 4)" 4 "one more task at the same time"
+is "$(on bash -c 'cd / && sudo -u www-data sudo -n /usr/local/bin/mario workers set 8 2>&1 | grep -c "password is required\|not allowed"')" 1 "with that number, and no other command"
 
 step "Mario updates itself"
 release; GOOD=$VERSION
 on bash -c 'cd / && sudo -u www-data sudo -n /usr/local/bin/mario update start' >/dev/null
 is "$(wait_for 90 .status /var/lib/mario-update/state.json)" ok "$(on jq -r .message /var/lib/mario-update/state.json)"
 is "$(on mario version)" "$GOOD" "the new build runs"
+is "$(workers 4)" 4 "with as many workers as before"
+is "$(copy)" completed "that make a copy with the new code"
 # A build whose install steps fail
 release
 sed -i 's/^install_packages$/false/' "$WORK/tree/scripts/update.sh"
@@ -112,6 +134,8 @@ publish
 on mario update apply >/dev/null 2>&1 || true
 is "$(on bash -c 'jq -r .status /var/lib/mario-update/state.json; mario version' | paste -sd' ' -)" "failed $GOOD" "a build that does not install goes back to the one before"
 is "$(curl -s --noproxy '*' --cacert "$WORK/ca.pem" --resolve "panel.example.com:443:$IP" -o /dev/null -w '%{http_code}' https://panel.example.com/up)" 200 "and the panel answers"
+is "$(workers 4)" 4 "the workers are still there"
+is "$(copy)" completed "and still make copies, on the database that was put back"
 
 step "MariaDB is updated"
 OLD=$(on bash -c "apt-cache madison mariadb-server | awk '{print \$3}' | sort -V | uniq | head -n1")

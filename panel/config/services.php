@@ -63,6 +63,11 @@ return [
             'state' => env('MARIO_TUNE_STATE', '/var/lib/mario-tune/state.json'),
             'sudo' => (bool) env('MARIO_TUNE_SUDO', true),
         ],
+
+        // Settings → Background work: the workers Supervisor keeps running (scripts/mario-workers).
+        'workers' => [
+            'sudo' => (bool) env('MARIO_WORKERS_SUDO', true),
+        ],
     ],
 
 ];

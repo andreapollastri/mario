@@ -123,6 +123,8 @@ setup_panel() {
     chown -R www-data:www-data "$PANEL_DIR/storage" "$PANEL_DIR/bootstrap/cache"
     if [ ! -f "$PANEL_DIR/.env" ]; then
         install -m 0600 -o www-data -g www-data "$PANEL_DIR/.env.example" "$PANEL_DIR/.env"
+        # Little memory: one copy at a time, and the rest is for the data.
+        if [ "$(awk '/^MemTotal:/ { print int($2 / 1024) }' /proc/meminfo)" -lt 1200 ]; then set_env MARIO_TASK_CONCURRENCY 1; fi
         set_env APP_KEY "base64:$(openssl rand -base64 32)"
     fi
     chown www-data:www-data "$PANEL_DIR/.env"; chmod 0600 "$PANEL_DIR/.env"

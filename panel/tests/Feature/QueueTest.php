@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Copies\BackupStore;
 use App\Jobs\RunTask;
 use App\Models\Backup;
 use App\Models\BackupPlan;
@@ -17,6 +18,7 @@ use App\Tasks\Workers;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Queue\WorkerOptions;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Queue;
 use Tests\TestCase;
 
@@ -113,6 +115,32 @@ class QueueTest extends TestCase
         $this->assertStringContainsString('among its backups', (string) $gone->message);
         $this->assertSame(Task::FAILED, $silent->refresh()->status);
         $this->assertSame(Task::RUNNING, $alive->refresh()->status);
+    }
+
+    public function test_the_half_copy_of_a_killed_task_goes_with_it(): void
+    {
+        config(['mario.backups.path' => $folder = sys_get_temp_dir().'/mario-queue-'.getmypid()]);
+        foreach (['shop', 'blog', '.tmp'] as $name) {
+            @mkdir("{$folder}/{$name}", 0700, true);
+            file_put_contents("{$folder}/{$name}/x.sql.gz.part", 'half');
+        }
+        file_put_contents("{$folder}/shop/y.sql.gz", 'whole');
+        $this->task($this->shop(), ['status' => Task::RUNNING, 'pid' => 4194999, 'started_at' => now(), 'heartbeat_at' => now()]);
+
+        // Another database may be writing its own.
+        app(Reaper::class)->reap();
+        $this->assertFileDoesNotExist("{$folder}/shop/x.sql.gz.part");
+        $this->assertFileExists("{$folder}/shop/y.sql.gz");
+        $this->assertFileExists("{$folder}/blog/x.sql.gz.part");
+
+        // What nobody has written for hours is nobody's.
+        app(BackupStore::class)->sweep();
+        $this->assertFileExists("{$folder}/blog/x.sql.gz.part");
+        array_map(fn (string $name): bool => touch("{$folder}/{$name}/x.sql.gz.part", time() - 7 * 3600), ['blog', '.tmp']);
+        app(BackupStore::class)->sweep();
+        $this->assertFileDoesNotExist("{$folder}/blog/x.sql.gz.part");
+        $this->assertFileDoesNotExist("{$folder}/.tmp/x.sql.gz.part");
+        File::deleteDirectory($folder);
     }
 
     public function test_a_task_with_no_job_goes_back_in_the_queue(): void

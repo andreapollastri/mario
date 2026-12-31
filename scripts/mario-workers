@@ -8,6 +8,7 @@
 #   mario workers [status]   whether they are there, and what waits for them
 #   mario workers restart    start again: each one finishes its task first
 #   mario workers set N      how many tasks run at the same time, from 1 to 8
+#   mario workers configure  set, with {"workers": N} on standard input: for the panel
 #   mario workers write      Supervisor's configuration for them: from the installer and every update
 #
 # Their configuration is /etc/supervisor/conf.d/mario.conf, made from config/supervisor.conf; what they
@@ -24,6 +25,13 @@ MOST=8
 REPO_ROOT=$(tr -d '[:space:]' 2>/dev/null < /etc/mario/repo.path || true)
 PANEL_DIR=$REPO_ROOT/panel
 [ -f "$PANEL_DIR/.env" ] || { echo "the panel is not installed on this server" >&2; exit 1; }
+
+# From the panel, sudo stays in the sandbox of PHP-FPM's service, where /etc is read-only: start again outside of it.
+leave_sandbox() {
+    [ -z "${MARIO_WORKERS_DETACHED:-}" ] && [ ! -w /etc ] || return 0
+    exec systemd-run --quiet --collect --wait --pipe --description "Mario workers: $1" \
+        --setenv MARIO_WORKERS_DETACHED=1 "$MARIO" workers "$@"
+}
 
 # How many tasks at the same time: MARIO_TASK_CONCURRENCY in the panel's .env.
 wanted() {
@@ -72,6 +80,18 @@ restart() {
     start
 }
 
+# set_number N
+set_number() {
+    local text
+    [[ "${1:-}" =~ ^[1-9]$ ]] && [ "$1" -le "$MOST" ] || { echo "The number of workers goes from 1 to $MOST." >&2; exit 2; }
+    text=$(awk -v v="$1" 'index($0, "MARIO_TASK_CONCURRENCY=") == 1 { print "MARIO_TASK_CONCURRENCY=" v; done = 1; next } { print } END { if (!done) print "MARIO_TASK_CONCURRENCY=" v }' "$PANEL_DIR/.env")
+    printf '%s\n' "$text" > "$PANEL_DIR/.env"
+    "$MARIO" artisan config:cache >/dev/null
+    write
+    restart
+    echo "Up to $1 at the same time. On the same database, always one after another."
+}
+
 status() {
     echo "Tasks: $("$MARIO" artisan mario:workers 2>/dev/null || true)"
     systemctl is-active --quiet supervisor || { echo "Supervisor is not running: sudo mario workers restart" >&2; return 1; }
@@ -82,14 +102,9 @@ usage() { awk 'NR > 2 && !/^#/ { exit } NR > 2' "$0" | sed 's/^# \{0,1\}//'; }
 
 case "${1:-status}" in
     status) status ;;
-    restart) restart; echo "The workers start again as soon as each has finished its task." ;;
-    set)
-        [[ "${2:-}" =~ ^[1-9]$ ]] && [ "$2" -le "$MOST" ] || { echo "usage: mario workers set N, from 1 to $MOST" >&2; exit 2; }
-        text=$(awk -v v="$2" 'index($0, "MARIO_TASK_CONCURRENCY=") == 1 { print "MARIO_TASK_CONCURRENCY=" v; done = 1; next } { print } END { if (!done) print "MARIO_TASK_CONCURRENCY=" v }' "$PANEL_DIR/.env")
-        printf '%s\n' "$text" > "$PANEL_DIR/.env"
-        "$MARIO" artisan config:cache >/dev/null
-        write; restart
-        echo "Up to $2 at the same time. On the same database, always one after another." ;;
+    restart) leave_sandbox "$@"; restart; echo "The workers start again as soon as each has finished its task." ;;
+    set) set_number "${2:-}" ;;
+    configure) leave_sandbox "$@"; set_number "$(jq -r '.workers // empty')" ;;
     write) write ;;
     help|--help|-h) usage ;;
     *) usage >&2; exit 2 ;;

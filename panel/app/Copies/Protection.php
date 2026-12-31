@@ -35,8 +35,8 @@ class Protection
     public function all(): Collection
     {
         $databases = Database::query()->where('kind', Database::KIND_DATABASE)->with('plan.remote:id,name,provider,checked_at,check_error')->orderBy('name')->get(['id', 'name', 'size']);
-        $copies = Backup::query()->whereKey(Backup::query()->whereIn('kind', self::KINDS)->whereNotNull('database_id')->where(fn ($query) => $query->whereNotNull('path')->orWhereNotNull('remote_path'))->groupBy('database_id')->selectRaw('MAX(id)'))->get()->keyBy('database_id');
-        $tasks = Task::query()->whereKey(Task::query()->where('kind', 'backup')->whereNotNull('database_id')->whereIn('status', [Task::COMPLETED, Task::FAILED])->groupBy('database_id')->selectRaw('MAX(id)'))->get()->keyBy('database_id');
+        $copies = Backup::query()->whereIn('id', Backup::query()->whereIn('kind', self::KINDS)->whereNotNull('database_id')->where(fn ($query) => $query->whereNotNull('path')->orWhereNotNull('remote_path'))->groupBy('database_id')->selectRaw('MAX(id)'))->get()->keyBy('database_id');
+        $tasks = Task::query()->whereIn('id', Task::query()->where('kind', 'backup')->whereNotNull('database_id')->whereIn('status', [Task::COMPLETED, Task::FAILED])->groupBy('database_id')->selectRaw('MAX(id)'))->get()->keyBy('database_id');
 
         return $databases->map(fn (Database $database): array => $this->state($database, $copies->get($database->id), $tasks->get($database->id)))
             ->sortBy(fn (array $row): array => [self::STATES[$row['state']][2], $row['database']->name])->values();

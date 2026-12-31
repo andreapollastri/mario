@@ -28,7 +28,6 @@ setup_mariadb
 setup_mariadb_account
 finish_panel
 setup_php
-setup_workers
 setup_schedule
 setup_caddy
 
@@ -44,4 +43,6 @@ for step in "$REPO_ROOT"/scripts/migrations/[0-9][0-9][0-9]_*.sh; do
 done
 
 /usr/local/bin/mario tune apply || echo "Warning: mario tune did not finish; MariaDB keeps the settings it has." >&2
+# Last: until here a step that fails takes the update back, and the workers of before go on.
+setup_workers
 echo "Install steps finished."

@@ -1099,11 +1099,9 @@ details.log summary { margin: 0.75rem 0 0.5rem; font-size: 0.875rem; color: var(
 
 /* --- Settings: account and email --- */
 .field-error { margin: .35rem 0 0; font-size: .8125rem; color: var(--fail); }
-.checkbox-inline { display: inline-flex; align-items: center; gap: .4rem; margin-top: .45rem; color: var(--ink-soft); font-weight: 400; }
-.checkbox-inline input { width: auto; margin: 0; }
+.checkbox-inline { display: inline-flex; align-items: flex-start; gap: .4rem; margin-top: .45rem; color: var(--ink-soft); font-weight: 400; }
+.checkbox-inline input { flex: none; width: auto; margin: 0.2rem 0 0; }
 .mail-port-encryption { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 0 .75rem; max-width: 28rem; }
-.account-forms { display: grid; grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr)); gap: 1.5rem; margin-top: 1rem; }
-.account-forms h3 { margin: 0 0 .75rem; font-size: .9375rem; }
 
 /* --- Notifications --- */
 .event-groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: .75rem 1.5rem; margin: 1rem 0; }
@@ -1514,7 +1512,7 @@ details.log summary { margin: 0.75rem 0 0.5rem; font-size: 0.875rem; color: var(
 .rules .input-group { max-width: 9rem; }
 
 /* Settings: the sections on the left, the page on the right; on small screens, a row on top. */
-.settings-shell { display: grid; grid-template-columns: 14.5rem minmax(0, 1fr); gap: 2rem; align-items: start; }
+.settings-shell { margin-top: 0.75rem; display: grid; grid-template-columns: 14.5rem minmax(0, 1fr); gap: 2rem; align-items: start; }
 .settings-nav { position: sticky; top: 5rem; display: grid; gap: 0.1rem; }
 .settings-nav-group { margin: 1rem 0 0.35rem; padding: 0 0.6rem; color: var(--muted); font-size: 0.75rem; font-weight: 600; letter-spacing: 0.02em; text-transform: uppercase; }
 .settings-nav-group:first-child { margin-top: 0; }
@@ -1834,7 +1832,7 @@ details.log summary { margin: 0.75rem 0 0.5rem; font-size: 0.875rem; color: var(
 .group-counts a:hover { text-decoration: underline; }
 .group-counts strong { font-size: 1.15rem; font-variant-numeric: tabular-nums; }
 .group-counts .is-zero { color: var(--muted); }
-a.stat-tile { color: inherit; text-decoration: none; }
+a.stat-tile { color: inherit; font-weight: 400; text-decoration: none; }
 a.stat-tile:hover { border-color: var(--faint); }
 .queries td { vertical-align: top; }
 .query-cell { width: 55%; min-width: 16rem; }
@@ -1909,6 +1907,17 @@ a.stat-tile:hover { border-color: var(--faint); }
 .fold > summary { padding: 1.1rem 1.5rem; }
 .fold > form { padding: 0.25rem 1.5rem 1.5rem; }
 
+/* A part of a form that few need. */
+.check + .check { margin-top: 0.65rem; }
+.form-grid + .form-grid, .form-grid + .kv { margin-top: 1rem; }
+.extra { margin-top: 1rem; border-top: 1px solid var(--line-soft); }
+.extra > summary { padding: 0.9rem 0; font-size: 0.9rem; cursor: pointer; }
+.extra > summary strong { margin-right: 0.4rem; font-weight: 600; }
+.extra[open] { padding-bottom: 0.5rem; }
+.extra + .extra { margin-top: 0; }
+.account-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr)); align-items: start; gap: 1rem; margin-bottom: 1rem; }
+.account-cards .card { margin: 0; }
+
 /* What runs or waits now. */
 .job { padding: 0.85rem 0; border-top: 1px solid var(--line-soft); }
 .job:first-of-type { padding-top: 0; border-top: 0; }
@@ -1921,14 +1930,15 @@ a.stat-tile:hover { border-color: var(--faint); }
 .job .progress { margin-top: 0.6rem; }
 .job .meter-caption { margin-bottom: 0; }
 .job .badge { flex: none; }
-.activity-top { align-items: start; margin-bottom: 1rem; }
+.activity-top { margin-bottom: 1rem; }
 .tasks .task-said { width: 45%; }
 .tasks .task-said .cell-sub { margin-top: 0.25rem; }
-.tasks .day-row th { padding-top: 1.1rem; color: var(--ink); font-size: 0.8rem; font-weight: 600; text-transform: none; letter-spacing: 0; background: none; border-bottom: 1px solid var(--line); }
+.tasks .day-row th { text-align: left; padding-top: 1.1rem; color: var(--ink); font-size: 0.8rem; font-weight: 600; text-transform: none; letter-spacing: 0; background: none; border-bottom: 1px solid var(--line); }
 
 /* Databases and whether they are protected; mirrors and how they are. */
 .protection, .places { margin: 0; padding: 0; list-style: none; }
-.protection-row { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.2fr) minmax(0, 1.2fr) auto; align-items: center; gap: 0.35rem 1.25rem; padding: 0.9rem 1.5rem; font-size: 0.875rem; border-top: 1px solid var(--line-soft); }
+.protection { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.2fr) minmax(0, 1.2fr) auto; column-gap: 1.25rem; }
+.protection-row { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; row-gap: 0.35rem; padding: 0.9rem 1.5rem; font-size: 0.875rem; border-top: 1px solid var(--line-soft); }
 .protection-row[hidden] { display: none; }
 .protection-row > div { min-width: 0; overflow-wrap: anywhere; }
 .protection-row small, .place small { display: block; color: var(--muted); font-size: 0.8rem; }
@@ -1937,7 +1947,8 @@ a.stat-tile:hover { border-color: var(--faint); }
 .protection-name > a, .protection-name > .path { display: block; }
 .protection-row .actions { flex-wrap: nowrap; justify-content: flex-end; }
 .protection-problem { grid-column: 1 / -1; margin: 0; color: var(--fail); font-size: 0.8125rem; overflow-wrap: anywhere; }
-.place { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) auto; align-items: center; gap: 0.35rem 1.25rem; padding: 0.9rem 1.5rem; font-size: 0.875rem; border-top: 1px solid var(--line-soft); }
+.places { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) auto; column-gap: 1.25rem; }
+.place { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; row-gap: 0.35rem; padding: 0.9rem 1.5rem; font-size: 0.875rem; border-top: 1px solid var(--line-soft); }
 .place:first-child, .card-flush > .protection:first-child > .protection-row:first-child { border-top: 0; }
 .place > span { min-width: 0; overflow-wrap: anywhere; }
 .place a:not(.btn) { color: var(--ink); font-weight: 600; }
@@ -1988,7 +1999,7 @@ a.stat-tile:hover { border-color: var(--faint); }
 .sync-edit .form-actions { margin-top: 0.8rem; }
 .sync-edit .checkbox-inline { display: flex; margin-top: 0.4rem; }
 .transfer-choices { padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); overflow: hidden; }
-.transfer-choices a { padding: 1.25rem 1.5rem; color: var(--ink); text-decoration: none; }
+.transfer-choices a { padding: 1.25rem 1.5rem; color: var(--ink); font-weight: 400; text-decoration: none; }
 .transfer-choices a:hover { background: var(--surface); }
 .transfer-choices a + a { border-left: 1px solid var(--line); }
 .transfer-choices a span { display: block; margin-top: 0.25rem; font-size: 0.8125rem; color: var(--muted); }
@@ -2006,10 +2017,12 @@ a.stat-tile:hover { border-color: var(--faint); }
 .pick-card small { display: block; color: var(--muted); font-size: 0.8rem; }
 .pick-card-add { border-style: dashed; }
 @media (max-width: 860px) {
-  .protection-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); padding: 0.9rem 1rem; }
+  .protection { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .protection-row { padding: 0.9rem 1rem; }
   .protection-name { grid-column: 1 / -1; }
   .protection-row .actions { grid-column: 1 / -1; justify-content: flex-start; margin-top: 0.35rem; }
-  .place { grid-template-columns: minmax(0, 1fr) auto; padding: 0.9rem 1rem; }
+  .places { grid-template-columns: minmax(0, 1fr) auto; }
+  .place { padding: 0.9rem 1rem; }
   .place > :first-child { grid-column: 1 / -1; }
   .place .actions-row { flex-wrap: wrap; justify-content: flex-end; }
 }

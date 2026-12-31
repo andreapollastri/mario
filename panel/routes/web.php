@@ -9,6 +9,7 @@ use App\Http\Controllers\Admin\NotificationChannelController;
 use App\Http\Controllers\Admin\ServerController;
 use App\Http\Controllers\Admin\SsoProviderController;
 use App\Http\Controllers\Admin\UserController;
+use App\Http\Controllers\Admin\WorkersController;
 use App\Http\Controllers\AnonymizationController;
 use App\Http\Controllers\Auth\EmailCodeController;
 use App\Http\Controllers\Auth\PasskeyChallengeController;
@@ -130,6 +131,11 @@ Route::middleware(['auth'])->group(function () {
             Route::get('/settings/domains', [DomainController::class, 'show'])->name('domains.show');
             Route::put('/settings/domains', [DomainController::class, 'update'])->middleware('throttle:12,1')->name('domains.update');
         });
+        // The workers that do backups, mirrors and transfers: kept by the root tool, `mario workers`.
+        Route::get('/settings/background', [WorkersController::class, 'show'])->name('workers.show');
+        Route::put('/settings/background', [WorkersController::class, 'update'])->middleware('throttle:12,1')->name('workers.update');
+        Route::post('/settings/background/restart', [WorkersController::class, 'restart'])->middleware('throttle:12,1')->name('workers.restart');
+
         Route::get('/settings/domains/status', [DomainController::class, 'status'])->name('domains.status');
 
         // Who signed in, who tried, and who changed what.

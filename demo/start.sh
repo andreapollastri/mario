@@ -49,6 +49,7 @@ MARIO_UPDATE_SUDO=false
 MARIO_DOMAINS_SUDO=false
 MARIO_FIREWALL_SUDO=false
 MARIO_TUNE_SUDO=false
+MARIO_WORKERS_SUDO=false
 MARIO_CLI_BINARY=$root/demo/mario
 MARIO_TUNE_STATE=$state/server/tune.json
 MARIO_UPDATE_STATE=$state/server/update.json

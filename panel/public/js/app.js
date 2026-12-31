@@ -268,6 +268,21 @@
         }
     });
 
+    // --- Events of a notification channel: pick many at once, and count them ---
+    doc.querySelectorAll('[data-events]').forEach(function (box) {
+        var inputs = box.querySelectorAll('[data-event]');
+        var count = box.querySelector('[data-events-count]');
+        function sum() { count.textContent = Array.prototype.filter.call(inputs, function (input) { return input.checked; }).length; }
+        box.addEventListener('click', function (event) {
+            var pick = event.target.closest('[data-events-pick]');
+            if (!pick) return;
+            var which = pick.getAttribute('data-events-pick');
+            inputs.forEach(function (input) { input.checked = which === 'all' || input.getAttribute('data-event').split(' ').indexOf(which) !== -1; });
+            sum();
+        });
+        box.addEventListener('change', sum);
+    });
+
     // --- A link to a folded part of a page opens it ----------------------------
     function unfold() {
         var target = location.hash.length > 1 ? doc.getElementById(location.hash.slice(1)) : null;

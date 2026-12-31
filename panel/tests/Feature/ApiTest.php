@@ -4,12 +4,16 @@ namespace Tests\Feature;
 
 use App\Access\ApiTokens;
 use App\MariaDb\Sessions;
+use App\Models\Connection;
 use App\Models\Database;
+use App\Models\Sync;
+use App\Models\Task;
 use App\Models\User;
 use App\Monitor\SlowQueries;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Route;
 use PDO;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Tests\Concerns\UsesMariaDb;
 use Tests\TestCase;
 
@@ -87,6 +91,58 @@ class ApiTest extends TestCase
 
         $this->patchJson('/api/db-users/mt_api_app', ['max_statement_seconds' => 5, 'max_queries_per_hour' => 1000])->assertOk()->assertJsonPath('data.max_queries_per_hour', 1000);
         $this->deleteJson('/api/databases/mt_api')->assertNoContent();
+    }
+
+    public function test_a_database_is_written_in_a_file_in_the_background(): void
+    {
+        $shop = $this->shop();
+        $reader = User::factory()->asUser([$shop->id => 'anonymized'])->create();
+
+        // A token that only reads is enough: nothing changes in the database.
+        $this->token($reader, ['ability' => 'read']);
+        $task = $this->postJson('/api/databases/mt_shop/exports', ['anonymize' => false])->assertAccepted()->assertJsonPath('task.kind', 'download')->json('task.id');
+        $output = $this->getJson("/api/tasks/{$task}")->assertOk()->assertJsonPath('data.status', 'completed')->json('data.output');
+        $this->assertArrayNotHasKey('path', $output);
+        $file = $this->get("/api/tasks/{$task}/download")->assertOk()->baseResponse;
+        $this->assertInstanceOf(BinaryFileResponse::class, $file);
+        $sql = (string) gzdecode((string) file_get_contents($file->getFile()->getPathname()));
+        // Their role sees invented people only, whatever they ask for.
+        $this->assertStringContainsString('customers', $sql);
+        $this->assertStringNotContainsString('ada.rossi@posta.it', $sql);
+
+        $this->token(User::factory()->asUser([$shop->id => 'viewer'])->create());
+        $this->getJson("/api/tasks/{$task}/download")->assertNotFound();
+        $this->getJson('/api/databases/mt_other/exports')->assertStatus(405);
+    }
+
+    public function test_a_task_that_failed_is_tried_again_over_the_api(): void
+    {
+        $shop = $this->shop();
+        $failed = Task::query()->forceCreate(['kind' => 'backup', 'database_id' => $shop->id, 'database_name' => 'mt_shop', 'status' => Task::FAILED, 'message' => 'The disk is full.', 'input' => ['kind' => 'manual'], 'finished_at' => now()]);
+
+        $this->token($this->admin, ['ability' => 'read']);
+        $this->postJson("/api/tasks/{$failed->id}/retry")->assertForbidden();
+        $this->token($this->admin);
+        $again = $this->postJson("/api/tasks/{$failed->id}/retry")->assertAccepted()->assertJsonPath('task.retry_of', $failed->id)->json('task.id');
+        $this->getJson("/api/tasks/{$again}")->assertOk()->assertJsonPath('data.status', 'completed')->assertJsonPath('data.attempt', 1);
+        // What went well is not done again.
+        $this->postJson("/api/tasks/{$again}/retry")->assertUnprocessable();
+    }
+
+    public function test_a_transfer_that_repeats_is_changed_over_the_api(): void
+    {
+        $shop = $this->shop();
+        $server = Connection::create(['name' => 'Old server', 'provider' => 'mariadb', 'endpoint' => 'mysql://db.test']);
+        $with = ['database_id' => $shop->id, 'connection_id' => $server->id, 'remote_database' => 'old', 'interval_minutes' => 60, 'enabled' => true, 'next_run_at' => now()->addHour()];
+        $export = Sync::create($with + ['direction' => 'export']);
+        $import = Sync::create($with + ['direction' => 'import']);
+
+        $this->token($this->admin);
+        $this->putJson("/api/syncs/{$export->id}", ['remote_database' => 'new', 'anonymize' => true, 'tables_only' => true])->assertOk()
+            ->assertJsonPath('data.remote_database', 'new')->assertJsonPath('data.anonymize', true)->assertJsonPath('data.tables_only', true)->assertJsonPath('data.interval_minutes', 60);
+        // What is not sent stays as it is.
+        $this->patchJson("/api/syncs/{$export->id}", ['enabled' => false])->assertOk()->assertJsonPath('data.anonymize', true)->assertJsonPath('data.enabled', false);
+        $this->putJson("/api/syncs/{$import->id}", ['anonymize' => true])->assertUnprocessable()->assertJsonValidationErrors('anonymize');
     }
 
     public function test_a_token_stays_within_its_limits(): void

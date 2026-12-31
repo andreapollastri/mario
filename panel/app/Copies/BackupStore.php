@@ -16,6 +16,12 @@ class BackupStore
 
     public const int DOWNLOAD_HOURS = 24;
 
+    /** A copy being written is called so until it is whole. */
+    public const string PARTIAL = '.part';
+
+    /** Nothing was written in it for this long: nobody is writing it any more. */
+    private const int PARTIAL_HOURS = 6;
+
     public function root(): string
     {
         return rtrim((string) config('mario.backups.path'), '/');
@@ -24,9 +30,14 @@ class BackupStore
     /** "shop/shop-20260401-030000-x7Kq.sql.gz" */
     public function name(string $database, string $extension = '.sql.gz'): string
     {
-        $safe = preg_replace('/[^A-Za-z0-9._-]/', '_', $database);
+        $safe = $this->folder($database);
 
         return $safe.'/'.$safe.'-'.now()->format('Ymd-His').'-'.Str::lower(Str::random(4)).$extension;
+    }
+
+    private function folder(string $database): string
+    {
+        return (string) preg_replace('/[^A-Za-z0-9._-]/', '_', $database);
     }
 
     /** Where a new copy goes; its folder is made. */
@@ -74,10 +85,30 @@ class BackupStore
     public function sweep(): void
     {
         foreach (glob($this->root().'/.tmp/*') ?: [] as $file) {
-            $hours = str_starts_with(basename($file), self::DOWNLOAD) ? self::DOWNLOAD_HOURS : 48;
-            if (filemtime($file) < time() - $hours * 3600) {
-                @unlink($file);
-            }
+            $hours = match (true) {
+                str_ends_with($file, self::PARTIAL) => self::PARTIAL_HOURS,
+                str_starts_with(basename($file), self::DOWNLOAD) => self::DOWNLOAD_HOURS,
+                default => 48,
+            };
+            $this->removeIfOlder($file, $hours);
+        }
+        foreach (glob($this->root().'/*/*'.self::PARTIAL) ?: [] as $file) {
+            $this->removeIfOlder($file, self::PARTIAL_HOURS);
+        }
+    }
+
+    /** The half copy of a database whose task was killed: only one writes there at a time, so it is nobody's. */
+    public function sweepPartial(string $database): void
+    {
+        foreach (glob($this->root().'/'.$this->folder($database).'/*'.self::PARTIAL) ?: [] as $file) {
+            @unlink($file);
+        }
+    }
+
+    private function removeIfOlder(string $file, int $hours): void
+    {
+        if ((int) @filemtime($file) < time() - $hours * 3600) {
+            @unlink($file);
         }
     }
 

@@ -841,8 +841,19 @@ paths:
         '200': { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: '#/components/schemas/Sync' } } } } } }
     put:
       tags: [Transfers]
-      summary: Change the interval, or pause it (admins)
-      requestBody: { content: { application/json: { schema: { type: object, properties: { interval_minutes: { type: integer }, enabled: { type: boolean } } } } } }
+      summary: Change it, or pause it (admins)
+      description: Only what is sent changes.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                interval_minutes: { type: integer }
+                enabled: { type: boolean }
+                remote_database: { type: string, description: The name it has on the other server }
+                anonymize: { type: boolean, description: Replace personal data. Only for an export }
+                tables_only: { type: boolean, description: 'Tables and rows only: no views, routines, triggers or events' }
       responses:
         '200': { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: '#/components/schemas/Sync' } } } } } }
     patch:
