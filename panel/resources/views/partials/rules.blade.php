@@ -1,16 +1,21 @@
 @use('App\Support\RuleSchedule')
 
 {{-- The rules of a schedule: one row each; rows left empty are not rules. Needs $rules. --}}
-@php($rows = array_slice([...array_values((array) old('rules', $rules)), [], []], 0, max(3, count((array) old('rules', $rules)) + 1)))
+@php
+    $rows = array_values((array) old('rules', $rules));
+    $rows = ($backupRules ?? false)
+        ? array_pad($rows, RuleSchedule::MAX_RULES, [])
+        : array_slice([...$rows, [], []], 0, max(3, count($rows) + 1));
+@endphp
 <div class="table-wrap">
 <table class="rules">
-    <thead><tr><th>How often</th><th>At</th><th>Day <span class="muted text-xs">(weekly)</span></th><th>Keep each copy</th></tr></thead>
+    <thead><tr><th>How often</th><th>At</th><th>Day <span class="muted text-xs">(weekly)</span></th><th>{{ ($backupRules ?? false) ? 'Local retention' : 'Keep each copy' }}</th>@if ($backupRules ?? false)<th><span class="sr-only">Actions</span></th>@endif</tr></thead>
     <tbody>
     @foreach ($rows as $i => $row)
         <tr>
             <td>
                 <select name="rules[{{ $i }}][every]" aria-label="How often, rule {{ $i + 1 }}">
-                    <option value="">—</option>
+                    <option value="">{{ ($backupRules ?? false) ? 'No frequency' : '—' }}</option>
                     @foreach (RuleSchedule::EVERY as $value => $label)
                         <option value="{{ $value }}" @selected(($row['every'] ?? '') === $value)>{{ $label }}</option>
                     @endforeach
@@ -30,6 +35,9 @@
                     <span class="input-suffix">days</span>
                 </div>
             </td>
+            @if ($backupRules ?? false)
+                <td><button type="button" class="btn btn-ghost btn-sm" data-remove-rule aria-label="Remove frequency {{ $i + 1 }}" hidden>Remove</button></td>
+            @endif
         </tr>
     @endforeach
     </tbody>

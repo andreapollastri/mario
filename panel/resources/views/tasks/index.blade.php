@@ -4,6 +4,7 @@
 @section('crumbs')<span>Activity</span>@endsection
 
 @section('content')
+@include('partials.copy-nav')
 <div class="page-head"><div><h1 class="page-title">Activity</h1><p class="page-sub">Backups, restores, mirrors, transfers: what is running, and how it went.</p></div></div>
 <nav class="subtabs" aria-label="Kind">
     <a href="{{ route('tasks.index') }}" @class(['subtab', 'is-active' => $kind === null])>All</a>

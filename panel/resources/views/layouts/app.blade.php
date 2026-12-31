@@ -34,6 +34,8 @@
         ['label' => 'Dashboard', 'kind' => 'Page', 'url' => route('dashboard')],
         ['label' => 'Databases', 'kind' => 'Page', 'url' => route('databases.index')],
         ['label' => 'Database users', 'kind' => 'Page', 'url' => route('db-users.index'), 'show' => $manages],
+        ['label' => 'Backup destinations · S3 and SFTP', 'kind' => 'Page', 'url' => route('backups.index').'#destinations', 'show' => $isAdmin],
+        ['label' => 'Backup schedules', 'kind' => 'Page', 'url' => route('backups.index').'#schedules', 'show' => $isAdmin],
         ['label' => 'Backups', 'kind' => 'Page', 'url' => route('backups.index'), 'show' => $isAdmin],
         ['label' => 'Transfers', 'kind' => 'Page', 'url' => route('transfers.index'), 'show' => $isAdmin],
         ['label' => 'Connections', 'kind' => 'Page', 'url' => route('connections.index'), 'show' => $isAdmin],

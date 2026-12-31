@@ -57,6 +57,8 @@
                     </td>
                     <td class="text-sm hide-sm">
                         @if ($database->isMirror()) <span class="muted">every run</span>
+                        @elseif ($isAdmin || $roles[$database->id] === \App\Access\DatabaseRole::Manager)
+                            <a href="{{ route('databases.backups', $database) }}#schedule">{{ $database->plan?->enabled ? ucfirst(\App\Support\RuleSchedule::describe($database->plan->rules[0])) : 'Set schedule' }}</a>
                         @elseif ($database->plan?->enabled) {{ ucfirst(\App\Support\RuleSchedule::describe($database->plan->rules[0])) }}
                         @else <span class="badge badge-warn">no schedule</span> @endif
                     </td>
