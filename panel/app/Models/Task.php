@@ -215,6 +215,16 @@ class Task extends Model
         return $this->started_at === null ? null : (int) $this->started_at->diffInSeconds($this->finished_at ?? now());
     }
 
+    /** For the lists: "12s", "<1s" for what took no time worth counting, "—" for what never started. */
+    public function took(): string
+    {
+        return match ($seconds = $this->seconds()) {
+            null => '—',
+            0 => '<1s',
+            default => Format::duration($seconds),
+        };
+    }
+
     /** What it works on, for lists: "shop", "shop → shop_staging", "shop ← Old server". */
     public function subject(): string
     {

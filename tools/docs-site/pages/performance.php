@@ -37,7 +37,7 @@ return [
     ['Swap', 'automatic, off, or gigabytes', 'See below.'],
     ['Automatic', 'on, off', 'Off: Mario leaves the settings as they are, whatever happens to the server.'],
 ]) ?>
-<p>From <em>Monitor → Performance</em>, or <code>sudo mario tune set profile=safe memory=50</code>.</p>
+<p>From <em>Monitor → Settings → Performance</em>, or <code>sudo mario tune set profile=safe memory=50</code>.</p>
 
 <h2 id="swap">Swap that follows</h2>
 <p>A database server should not swap — but the night a report asks for twice the memory, swap is the difference between slow and dead. With <em>automatic</em>:</p>

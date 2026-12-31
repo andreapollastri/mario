@@ -147,6 +147,7 @@
     });
 
     // --- Confirmation: <form data-confirm="message"> ---------------------------
+    // data-confirm-unless="field=value": no question for the choice that replaces nothing.
     // The message is read from the DOM, never interpolated into JavaScript.
     // Never the browser's own confirm(): a page without the dialog gets one made here.
     var confirmDialog = doc.getElementById('confirm-dialog');
@@ -188,6 +189,8 @@
         var form = event.target;
         var message = form.getAttribute && form.getAttribute('data-confirm');
         if (!message) return;
+        var unless = (form.getAttribute('data-confirm-unless') || '').split('=');
+        if (unless.length === 2 && fieldValue(form, unless[0]) === unless[1]) return;
         if (form.dataset.confirmed === '1') {
             delete form.dataset.confirmed;
 

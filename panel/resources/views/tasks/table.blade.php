@@ -1,5 +1,4 @@
 {{-- A list of tasks. Needs $tasks; $byDay puts a line between the days. --}}
-@use('App\Support\Format')
 @php
     $states = app(\App\Tasks\TaskStates::class);
     $zone = config('app.timezone');
@@ -22,7 +21,7 @@
             <td class="task-said">@include('partials.task-badge')<span class="cell-sub" data-task-text>{{ Str::limit($states->text($task), 160) }}</span></td>
             <td class="muted text-sm hide-sm">{{ $task->asker() }}</td>
             <td class="muted text-sm hide-sm nowrap" title="{{ $at?->format('M j, Y H:i:s') }}">{{ ($byDay ?? false) ? $at?->format('H:i') : $at?->diffForHumans() }}</td>
-            <td class="muted text-sm hide-sm col-num">{{ $task->seconds() === null ? '—' : Format::duration($task->seconds()) }}</td>
+            <td class="muted text-sm hide-sm col-num">{{ $task->took() }}</td>
         </tr>
     @endforeach
     </tbody>

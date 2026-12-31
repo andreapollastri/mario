@@ -2,7 +2,7 @@
 #
 # mario-tune — fits MariaDB, and the swap, to the server it runs on.
 #
-# Runs as root, as `mario tune …`: from the installer, from the panel (Monitor → Performance), after
+# Runs as root, as `mario tune …`: from the installer, from the panel (Monitor → Settings → Performance), after
 # every update, at boot and every two minutes from mario-tune.timer.
 #
 #   mario tune status            what this server has, what was chosen for it and what runs now, as JSON

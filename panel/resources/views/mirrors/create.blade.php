@@ -20,7 +20,7 @@
         @if ($local)
         <div class="field"><label for="source">Database of this server</label><select id="source" name="source" required data-suggest="#mirror-name" data-suggest-end="_mirror">@foreach ($databases as $item)<option value="{{ $item->name }}" @selected(old('source') === $item->name)>{{ $item->name }} — {{ Format::bytes((int) $item->size) }}</option>@endforeach</select>@error('source') <p class="field-error">{{ $message }}</p> @enderror</div>
         @else
-        <div class="field"><label for="remote">Database on {{ $connection->name }}</label><select id="remote" name="remote_database" required data-suggest="#mirror-name">@foreach ($remote as $item)<option value="{{ $item['name'] }}" @selected(old('remote_database') === $item['name'])>{{ $item['name'] }} — {{ $item['tables'] }} tables, {{ Format::bytes($item['size']) }}</option>@endforeach</select></div>
+        <div class="field"><label for="remote">Database on {{ $connection->name }}</label><select id="remote" name="remote_database" required data-suggest="#mirror-name">@foreach ($remote as $item)<option value="{{ $item['name'] }}" @selected(old('remote_database') === $item['name'])>{{ $item['name'] }} — {{ Format::many((int) $item['tables'], 'table') }}, {{ Format::bytes($item['size']) }}</option>@endforeach</select></div>
         @endif
         <div class="field"><label for="mirror-name">Name of the mirror</label><input type="text" id="mirror-name" name="name" value="{{ old('name', mb_substr($first, 0, 63)) }}" class="input-mono" maxlength="63" required autocomplete="off" autocapitalize="none" spellcheck="false">@error('name') <p class="field-error">{{ $message }}</p> @enderror</div>
     </div>

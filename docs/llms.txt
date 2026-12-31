@@ -1,6 +1,6 @@
 # Mario
 
-> Mario is an open-source (MIT), self-hosted MariaDB server with a web panel and a JSON API, for one Ubuntu 26.04 machine (andreapollastri/mario). MariaDB comes from Ubuntu’s archive; Caddy gets the certificates, for the panel and for MariaDB; a Laravel panel and an API (Sanctum tokens, OpenAPI spec) manage databases, their users with one scope per database, and the addresses each database accepts. Scheduled copies with restore tests, here and on S3 or SFTP; read-only mirrors that freeze when the source loses data; imports from and exports to other MariaDB and MySQL servers; anonymized copies; a data browser with structure editor, diagram and SQL console; a monitor that finds N+1 queries, missing indexes and SQL injection in what applications really send; limits, alerts, an audit log; automatic tuning with swap that grows and shrinks; nightly updates of Mario, MariaDB and the server, with a rollback. A `mario` CLI runs on the server. Version 1.0.2.
+> Mario is an open-source (MIT), self-hosted MariaDB server with a web panel and a JSON API, for one Ubuntu 26.04 machine (andreapollastri/mario). MariaDB comes from Ubuntu’s archive; Caddy gets the certificates, for the panel and for MariaDB; a Laravel panel and an API (Sanctum tokens, OpenAPI spec) manage databases, their users with one scope per database, and the addresses each database accepts. Scheduled copies with restore tests, here and on S3 or SFTP; read-only mirrors that freeze when the source loses data; imports from and exports to other MariaDB and MySQL servers; anonymized copies; a data browser with structure editor, diagram and SQL console; a monitor that finds N+1 queries, missing indexes and SQL injection in what applications really send; limits, alerts, an audit log; automatic tuning with swap that grows and shrinks; nightly updates of Mario, MariaDB and the server, with a rollback. A `mario` CLI runs on the server. Version 1.1.0.
 
 Install: `curl -fsSL https://raw.githubusercontent.com/andreapollastri/mario/main/scripts/autoinstall.sh | sudo bash` on a fresh Ubuntu 26.04 server, with DNS pointing at it. The whole documentation as one text file: https://mario.web.ap.it/llms-full.txt
 
@@ -9,7 +9,7 @@ Install: `curl -fsSL https://raw.githubusercontent.com/andreapollastri/mario/mai
 - [Documentation](https://mario.web.ap.it/docs/): The Mario documentation: install your own MariaDB server on one Ubuntu machine, run it from a panel, decide who connects and from where, keep copies that were tried, and find what is wrong in your queries.
 - [Quickstart](https://mario.web.ap.it/docs/quickstart/): Install Mario on a fresh Ubuntu 26.04 server: the DNS records, one command, what it asks, what it sets up and where, and the first database.
 - [How it works](https://mario.web.ap.it/docs/how-it-works/): The pieces of a Mario server: MariaDB reached directly, Caddy for certificates and the panel, a Laravel panel with an API, a few root tools, and what each one may do.
-- [What’s new](https://mario.web.ap.it/docs/whats-new/): What is in Mario 1.0: a MariaDB server with a panel and an API, access by address, copies that are tried, mirrors, anonymization, a monitor that finds N+1 queries, and a server that tunes and updates itself.
+- [What’s new](https://mario.web.ap.it/docs/whats-new/): What is in Mario 1.1 and 1.0: a MariaDB server with a panel and an API, access by address, copies that are tried, mirrors, anonymization, a monitor that finds N+1 queries, and a server that tunes and updates itself.
 
 ## Databases
 
@@ -32,7 +32,7 @@ Install: `curl -fsSL https://raw.githubusercontent.com/andreapollastri/mario/mai
 
 - [Connect your apps](https://mario.web.ap.it/docs/connect/): Connect Laravel, PHP, Node.js, Python, the command line and desktop clients to a Mario database: host, port 3306, TLS with a certificate that can be checked, and what the errors mean.
 - [The API](https://mario.web.ap.it/docs/api/): A JSON API for a MariaDB server: provision a database with its user, addresses and copies in one call, tokens limited by address, database and rate, long work as tasks, and an OpenAPI spec with a hundred endpoints.
-- [The CLI](https://mario.web.ap.it/docs/cli/): Reference of the mario command on the server: status, admins, API tokens, account sync, checkup, updates of Mario, MariaDB and Ubuntu, domains, tuning and firewall.
+- [The CLI](https://mario.web.ap.it/docs/cli/): Reference of the mario command on the server: status, admins, API tokens, account sync, checkup, updates of Mario, MariaDB and Ubuntu, workers, domains, tuning and firewall.
 
 ## People
 

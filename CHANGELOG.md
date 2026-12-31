@@ -2,6 +2,31 @@
 
 All notable changes to Mario. Versions follow the release tags; servers on the stable channel install them at night.
 
+## 1.1.0
+
+### What takes time
+
+- Backups, restores, mirrors, imports, exports, duplicates and recordings are Laravel jobs in a queue. Workers take them from there, and Supervisor keeps the workers running. The queue is in the panel's own database: there is no Redis to look after.
+- One task at a time on each database, in the order they were asked for; two at the same time on a server. *Settings → Background work* and `sudo mario workers` change how many, say how they are and start them again.
+- What fails on a schedule is tried again after 10 and after 30 minutes, and only then somebody is told. What failed has a *Try again* button.
+- A task whose worker went away says so within seconds, and its half file is removed. An alert says when no worker is there at all.
+- A database is exported in the background: the file waits for a day. The API has `POST /api/databases/{database}/exports`, `POST /api/tasks/{task}/retry` and `GET /api/tasks/{task}/download`.
+
+### Easier to understand
+
+- Every task says in one sentence what it is doing, or what it is waiting for, and every page reads it from the same place.
+- *Backups* has one line for each database: protected or not, its last copy, the next one, what went wrong. Its history and its destinations have a tab each.
+- *Transfers* has a tab for the mirrors and one for the servers. A new transfer is three questions, and says what will be replaced before it starts. A recurring one can be changed after it is made: the other database, personal data, tables only.
+- *Mirrors*: how old each one is, how many versions it keeps, when it refreshes. A mirror of a database of this server starts from there too.
+- *Activity*: what runs now, what comes next, how it went.
+- Menus that said the same thing twice are gone, and the tabs of *Monitor* are six. Links to the old pages still work.
+- *Settings*: what few people need is folded away; the events of a notification channel can be chosen in one click.
+
+### Fixed
+
+- An update that was taken back replaced the panel's database file under the processes that had it open. SQLite restores it now.
+- Two copies sent to the same SFTP server at the same moment could fail with "key is unknown".
+
 ## 1.0.2
 
 - Change values right in the rows of a table: double-click one, or use its pencil. The changes wait until you have reviewed them, before and after, and go in all together or none. If somebody changed a value in the meantime, nothing is written.

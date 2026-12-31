@@ -65,7 +65,7 @@
     <dl class="kv" style="margin-top:1rem">
         <dt>Asked by</dt><dd>{{ $task->asker() }}{{ $task->attempt > 1 ? ', attempt '.$task->attempt.' of '.\App\Tasks\Tasks::ATTEMPTS : '' }}</dd>
         <dt>Asked</dt><dd>{{ $task->created_at?->timezone($zone)->format('M j, Y H:i:s') }}</dd>
-        @if ($task->finished_at) <dt>Finished</dt><dd>{{ $task->finished_at->timezone($zone)->format('M j, Y H:i:s') }}@if ($task->seconds() !== null), in {{ Format::duration($task->seconds()) }}@endif</dd> @endif
+        @if ($task->finished_at) <dt>Finished</dt><dd>{{ $task->finished_at->timezone($zone)->format('M j, Y H:i:s') }}@if ($task->seconds() !== null), in {{ $task->took() }}@endif</dd> @endif
         @if ($task->bytes_done > 0 && ! $task->isActive()) <dt>Data</dt><dd>{{ Format::bytes($task->bytes_done) }}</dd> @endif
     </dl>
     @if ($task->status === Task::COMPLETED)

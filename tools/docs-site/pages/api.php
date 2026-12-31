@@ -72,7 +72,7 @@ TXT, 'bash', 'A copy before a migration') ?>
     ['Database users', '<code>/api/db-users</code>', 'Create, scopes, limits, lock, password'],
     ['Copies', '<code>/api/databases/{name}/backups</code>, <code>/api/backups</code>', 'Make, schedule, upload, download, restore, try, send elsewhere'],
     ['Mirrors', '<code>/api/mirrors</code>', 'Make, refresh, schedule, accept'],
-    ['Data', '<code>/api/databases/{name}/tables</code>, <code>…/query</code>, <code>…/export</code>', 'Structure, rows, SQL, exports, anonymization rules'],
+    ['Data', '<code>/api/databases/{name}/tables</code>, <code>…/query</code>, <code>…/export</code>, <code>…/exports</code>', 'Structure, rows, SQL, exports on the spot or in the background, anonymization rules'],
     ['Monitor', '<code>/api/databases/{name}/problems</code>, <code>…/slow-queries</code>, <code>…/recordings</code>, <code>/api/server</code>', 'Problems, checkups, slow queries, recordings, who is connected, limits, metrics'],
     ['Transfers', '<code>/api/transfers</code>, <code>/api/syncs</code>, <code>/api/connections</code>', 'Imports, exports, the ones that repeat, other servers and storage'],
     ['People', '<code>/api/users</code>', 'Accounts of the panel and their databases'],

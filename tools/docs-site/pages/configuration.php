@@ -22,7 +22,7 @@ TXT, 'bash') ?>
     ['<code>MARIO_BACKUPS_MIN_FREE</code>', '512 MB, in bytes', 'A copy that would leave less than this is refused'],
     ['<code>MARIO_BACKUPS_GZIP_LEVEL</code>', '<code>5</code>', '1 is faster, 9 is smaller'],
     ['<code>MARIO_MAX_UPLOAD</code>', '20 GB, in bytes', 'The largest dump that can be uploaded'],
-    ['<code>MARIO_TASK_CONCURRENCY</code>', '<code>2</code>', 'Copies, restores and transfers at the same time'],
+    ['<code>MARIO_TASK_CONCURRENCY</code>', '<code>2</code>', 'Copies, restores and transfers at the same time. Set it in <em>Settings → Background work</em> or with <a href="/docs/cli/#workers"><code>mario workers set</code></a>, which start the workers too'],
     ['<code>MARIO_TASKS_KEEP_DAYS</code>', '<code>30</code>', 'How long <em>Activity</em> remembers'],
     ['<code>MARIO_QUERY_SECONDS</code>, <code>MARIO_QUERY_ROWS</code>', '<code>30</code>, <code>1000</code>', 'The limits of the SQL console'],
     ['<code>MARIO_EXPORT_BYTES</code>', '1 GB, in bytes', 'Above it, a database is downloaded through a copy'],
@@ -43,6 +43,7 @@ TXT, 'bash') ?>
     ['<code>/etc/mysql/mario/</code>', 'The certificate of MariaDB', 'No'],
     ['<code>/etc/caddy/mario.caddy</code>', 'The sites of the panel and of the database', 'Once you change it, Mario leaves it alone'],
     ['<code>/etc/cron.d/mario</code>, <code>/etc/sudoers.d/mario-panel</code>', 'What runs by itself, what the panel may start', 'No'],
+    ['<code>/etc/supervisor/conf.d/mario.conf</code>', 'The <a href="/docs/how-it-works/#tasks">workers</a>', 'No'],
     ['<code>/etc/sysctl.d/60-mario.conf</code>, <code>/var/lib/mario-swap/</code>', 'Kernel settings and <a href="/docs/performance/#swap">swap</a>', 'No'],
     ['<code>/var/lib/mariadb</code>', 'The databases', 'MariaDB’s'],
     ['<code>/var/lib/mario/</code>', 'The panel’s data and the copies', 'Back it up'],
@@ -51,8 +52,9 @@ TXT, 'bash') ?>
 
 <h2 id="logs">Logs</h2>
 <?= table(['Log', 'Of'], [
-    ['<code>/var/log/mariadb/error.log</code>', 'MariaDB; also in <em>Monitor → Error log</em>'],
+    ['<code>/var/log/mariadb/error.log</code>', 'MariaDB; also in <em>Monitor → Logs</em>'],
     ['<code>/opt/mario/panel/storage/logs/</code>', 'The panel'],
+    ['<code>/var/log/supervisor/mario-*.log</code>', 'The workers. What each task said is in <em>Activity</em>'],
     ['<code>/var/log/mario-update.log</code>, <code>mario-domains.log</code>, <code>mario-packages.log</code>', 'Updates, domains, Ubuntu’s packages'],
     ['<code>journalctl -u mario-tune</code>', 'Tuning and swap'],
 ]) ?>
@@ -60,7 +62,7 @@ TXT, 'bash') ?>
 <h2 id="move">Move to another server</h2>
 <ol>
   <li>Install Mario on the new one.</li>
-  <li>Add the S3 or SFTP destination of the old one (<em>Transfers → Connections</em>) and <strong>Find copies there</strong>, or add the old server as a MariaDB connection.</li>
+  <li>Add the S3 or SFTP destination of the old one (<em>Backups → Destinations</em>) and <strong>Find copies there</strong>, or add the old server in <em>Transfers → Servers</em>.</li>
   <li>Restore or import each database, and create its users again: passwords do not travel with a copy.</li>
   <li>Point the DNS at the new server.</li>
 </ol>

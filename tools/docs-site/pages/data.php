@@ -23,7 +23,7 @@ return [
 <p>Rows are changed by editors and managers. A table needs a primary key, or a unique index that is never <code>NULL</code>, to tell its rows apart: without one, add it in <em>Structure</em> or use SQL. Views and mirrors are only read.</p>
 
 <h2 id="import">CSV in, CSV out</h2>
-<p><strong>Export</strong> downloads what the filters show, as CSV, JSON or SQL — or <strong>without personal data</strong>. The whole database is an <code>.sql.gz</code> file from the <em>Export</em> menu of the <em>Data</em> tab. <strong>Import CSV</strong> reads a file up to 64 MB whose first line names the columns: all the rows go in, or none. Rows whose key is there already stop the import, or are changed: you choose.</p>
+<p><strong>Export</strong> downloads what the filters show, as CSV, JSON or SQL — or <strong>without personal data</strong>. The whole database is an <code>.sql.gz</code> file from the <em>Export</em> menu of the <em>Data</em> tab: it is written in the background, and waits for you in <em>Activity</em> for a day. <strong>Import CSV</strong> reads a file up to 64 MB whose first line names the columns: all the rows go in, or none. Rows whose key is there already stop the import, or are changed: you choose.</p>
 
 <h2 id="structure">Structure</h2>
 <?= shot('structure', 'The structure of the orders table: columns with type and default, indexes, foreign keys in both directions, triggers, and the SQL that creates it') ?>

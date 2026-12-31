@@ -4,14 +4,14 @@ return [
     'path' => '/docs/cli/',
     'title' => 'The CLI',
     'h1' => 'The <code>mario</code> command',
-    'description' => 'Reference of the mario command on the server: status, admins, API tokens, account sync, checkup, updates of Mario, MariaDB and Ubuntu, domains, tuning and firewall.',
+    'description' => 'Reference of the mario command on the server: status, admins, API tokens, account sync, checkup, updates of Mario, MariaDB and Ubuntu, workers, domains, tuning and firewall.',
     'lead' => '<code>sudo mario</code> on the server: for the first admin, for scripts, and for the day the panel does not open.',
     'og' => ['title' => '{sudo} mario', 'kicker' => 'Docs · Use it'],
     'body' => function () { ?>
 
 <h2 id="everyday">Every day</h2>
 <?= table(['Command', 'What it does'], [
-    ['<code>sudo mario status</code>', 'MariaDB, the panel, the domains, the certificate, the updates, at a glance'],
+    ['<code>sudo mario status</code>', 'MariaDB, the panel, the workers, the domains, the certificate, the updates, at a glance'],
     ['<code>sudo mario admin EMAIL</code>', 'An admin of the panel, or a new password for one: it is asked, and made when left empty'],
     ['<code>sudo mario token EMAIL …</code>', 'An API token: <code>--name=NAME</code>, <code>--read-only</code>, <code>--from=ADDRESS</code>, <code>--database=NAME</code>, <code>--per-minute=N</code>, <code>--days=N</code>'],
     ['<code>sudo mario sync</code>', 'Puts the accounts of MariaDB as the panel wants them'],
@@ -32,6 +32,14 @@ return [
     ['<code>sudo mario update ensure</code>', 'The install steps of this build, again: repairs a server somebody changed by hand'],
 ]) ?>
 <p>More in <a href="/docs/updates/">Updates</a>.</p>
+
+<h2 id="workers">Workers</h2>
+<?= code(<<<'TXT'
+sudo mario workers
+sudo mario workers restart
+sudo mario workers set 3
+TXT, 'bash') ?>
+<p>What takes time — copies, restores, mirrors, transfers — is done by <a href="/docs/how-it-works/#tasks">workers</a>. The first line says whether they run and what waits for them; <code>restart</code> lets each one finish its task first; <code>set</code> says how many tasks run at the same time, from 1 to 8.</p>
 
 <h2 id="domains">Domains</h2>
 <?= code(<<<'TXT'

@@ -69,6 +69,15 @@ class ActivityTest extends TestCase
         $this->actingAs(User::factory()->asUser([])->create())->getJson('/tasks/status?ids='.$copy->id)->assertOk()->assertJsonPath('active', 0)->assertJsonCount(0, 'tasks');
     }
 
+    public function test_how_long_it_took(): void
+    {
+        $task = $this->task(['status' => Task::COMPLETED, 'started_at' => now(), 'finished_at' => now()]);
+        $this->assertSame('<1s', $task->took());
+        $task->finished_at = now()->addSeconds(95);
+        $this->assertSame('1m 35s', $task->took());
+        $this->assertSame('—', $this->task(['status' => Task::CANCELLED, 'finished_at' => now()])->took());
+    }
+
     public function test_activity_shows_what_runs_what_comes_and_how_it_went(): void
     {
         $this->task(['status' => Task::FAILED, 'message' => 'The disk is full.', 'finished_at' => now()]);

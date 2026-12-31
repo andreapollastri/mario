@@ -22,7 +22,7 @@ return [
 
 <h2 id="server">The server</h2>
 <?= shot('server-limits', 'Limits and alerts of the server: the thresholds of the alerts, and the limits of MariaDB') ?>
-<p><em>Monitor → Limits and alerts</em>, for admins. The number of connections follows the memory of the server unless you set it here.</p>
+<p><em>Monitor → Settings → Limits and alerts</em>, for admins. The number of connections follows the memory of the server unless you set it here.</p>
 
 <h2 id="alerts">When you are told</h2>
 <?= table(['What', 'Usual threshold'], [
