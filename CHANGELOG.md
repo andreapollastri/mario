@@ -2,6 +2,12 @@
 
 All notable changes to Mario. Versions follow the release tags; servers on the stable channel install them at night.
 
+## 1.1.2
+
+- The domain of the database says how to connect. Whoever opens it in a browser finds the host ready to copy, the port, and a link to the guide. Small and quiet, light or dark; it loads nothing from other servers. Before, it was a line of text.
+- The page does not say who can connect, nor where the panel is. A database on the same domain as the panel has none: the panel answers there.
+- Nothing to do after the update: Caddy's file is written again by itself. If you had changed `/etc/caddy/mario.caddy` by hand it is left alone, and the domain answers as before.
+
 ## 1.1.1
 
 Documentation only: the panel and the scripts are the ones of 1.1.0.

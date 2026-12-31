@@ -188,9 +188,20 @@ sites() {
     if [ -n "$database" ]; then
         cat <<EOF
 
-# The database: applications connect to MariaDB itself. This site is here for its certificate.
+# The database: applications connect to MariaDB itself. This site is here for its certificate, and
+# shows whoever opens it in a browser how to connect.
 $database {$tls
-    respond "This is a MariaDB server: connect with a MariaDB or MySQL client." 404
+    root * $REPO_ROOT/config/welcome
+    encode zstd gzip
+
+    @home path /
+    handle @home {
+        header Cache-Control "public, max-age=300"
+        file_server
+    }
+    handle {
+        respond "This is a MariaDB server: connect with a MariaDB or MySQL client." 404
+    }
 }
 EOF
     fi

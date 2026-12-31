@@ -8,6 +8,11 @@ return [
     'og' => ['title' => 'Mario {1.1}', 'kicker' => 'Docs · Start'],
     'body' => function () { ?>
 
+<h2 id="v1-1-2">1.1.2</h2>
+<div class="defs">
+  <dl><dt>The database domain says how to connect</dt><dd>Open it in a browser: the host ready to copy, the port, and a link to the guide. <a href="/docs/domains/#page">The page of the database</a></dd></dl>
+</div>
+
 <h2 id="v1-1-1">1.1.1</h2>
 <div class="defs">
   <dl><dt>Fixed: following a task from the API</dt><dd>The example of a copy before a migration read the id from the wrong field: it is <code>.task.id</code>. <a href="/docs/api/#tasks">Long work</a></dd></dl>

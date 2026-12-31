@@ -1,4 +1,4 @@
-# Mario 1.1.1 — the documentation
+# Mario 1.1.2 — the documentation
 
 Source: https://mario.web.ap.it/
 
@@ -760,6 +760,10 @@ Two names, or one
 
 Applications connect to the first, people open the second; they can be the same. Both point at this server with an A or AAAA record. Behind Cloudflare, the name of the database must be DNS only: its proxy does not carry MariaDB.
 
+The page of the database
+
+MariaDB is not a website. Whoever opens its name in a browser finds a small page with the host, the port and a link to how to connect. It does not say who may connect, nor where the panel is. When the two names are the same, the panel answers.
+
 The certificate of MariaDB
 
 Caddy asks Let’s Encrypt for both and renews them. Every hour, if the one of the database changed, MariaDB gets it and reads it again without closing a connection. Port 80 must stay reachable for that. The checkup tells you if it is about to expire.
@@ -908,7 +912,7 @@ URL: https://mario.web.ap.it/
 
 Turn an Ubuntu server into a MariaDB server you can hand out: databases and users by IP address, tested backups to S3 and SFTP, mirrors, anonymized copies, a monitor that finds N+1 queries, automatic tuning and updates. Open source.
 
-v1.1.1New: change values right in the rows of a table
+v1.1.2New: change values right in the rows of a table
  Your own MariaDBthat looks after itself.
 
  Mario turns an Ubuntu server into a database server you can hand out: databases and users from a clean panel or an API, open only to the addresses you list; copies that were tried, mirrors, data without the people in it; and a monitor that tells you which query to fix, and how.
@@ -2119,6 +2123,11 @@ Admins cannot delete themselves or change their own role, so a server always has
 URL: https://mario.web.ap.it/docs/whats-new/
 
 What is in Mario 1.1 and 1.0: a MariaDB server with a panel and an API, access by address, copies that are tried, mirrors, anonymization, a monitor that finds N+1 queries, and a server that tunes and updates itself.
+
+1.1.2
+
+ The database domain says how to connect
+Open it in a browser: the host ready to copy, the port, and a link to the guide. The page of the database
 
 1.1.1
 

@@ -14,6 +14,9 @@ return [
 <h2 id="names">Two names, or one</h2>
 <p>Applications connect to the first, people open the second; they can be the same. Both point at this server with an <code>A</code> or <code>AAAA</code> record. Behind Cloudflare, the name of the database must be <strong>DNS only</strong>: its proxy does not carry MariaDB.</p>
 
+<h2 id="page">The page of the database</h2>
+<p>MariaDB is not a website. Whoever opens its name in a browser finds a small page with the host, the port and a link to <a href="/docs/connect/">how to connect</a>. It does not say who may connect, nor where the panel is. When the two names are the same, the panel answers.</p>
+
 <h2 id="certificate">The certificate of MariaDB</h2>
 <p>Caddy asks Let’s Encrypt for both and renews them. Every hour, if the one of the database changed, MariaDB gets it and reads it again without closing a connection. Port 80 must stay reachable for that. The <a href="/docs/problems/#checkup">checkup</a> tells you if it is about to expire.</p>
 

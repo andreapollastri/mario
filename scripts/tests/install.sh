@@ -89,6 +89,9 @@ api() { # api PATH [curl options]
     curl -s --noproxy '*' --cacert "$WORK/ca.pem" --resolve "panel.example.com:443:$IP" -H "Authorization: Bearer $TOKEN" -H 'Accept: application/json' "https://panel.example.com/api$path" "$@"
 }
 is "$(curl -s --noproxy '*' --cacert "$WORK/ca.pem" --resolve "panel.example.com:443:$IP" -o /dev/null -w '%{http_code}' https://panel.example.com/login)" 200 "the panel answers, with a certificate that can be checked"
+site() { curl -s --noproxy '*' --cacert "$WORK/ca.pem" --resolve "$1:443:$IP" "${@:3}" "https://$1$2"; } # site DOMAIN PATH [curl options]
+[[ "$(site db.example.com /)" == *"This server speaks"* ]] && pass "the domain of the database says how to connect" || fail "the page of the database: $(site db.example.com / -i | head -n5)"
+is "$(site db.example.com /index.php -w ' %{http_code}')" "This is a MariaDB server: connect with a MariaDB or MySQL client. 404" "and serves nothing else"
 api /databases/shop -X DELETE >/dev/null; api /db-users/shop_app -X DELETE >/dev/null
 is "$(api /databases -X POST --json '{"name":"shop","access":"none"}' | jq -r .data.name)" shop "a database"
 PASSWORD=$(api /db-users -X POST --json '{"name":"shop_app","databases":{"shop":"write"}}' | jq -r .connection.password)
@@ -152,6 +155,7 @@ fi
 step "Other domains"
 on bash -c 'echo "127.0.0.1 db.example.org panel.example.org" >> /etc/hosts; mario domains set --database db.example.org --panel panel.example.org' | tail -n1
 is "$(on jq -r '[.status, .certificate.names[0]] | join(" ")' /var/lib/mario-domains/state.json)" "ok db.example.org" "with the new certificate"
+[[ "$(site db.example.org /)" == *"This server speaks"* ]] && pass "and the page of the database" || fail "the page of the database is not on its new domain"
 is "$(on systemctl --failed --no-legend --plain | awk '{print $1}' | paste -sd' ' -)" "" "every service still runs"
 
 step "Everything works."
