@@ -2,11 +2,36 @@
 
 All notable changes to Mario. Versions follow the release tags; servers on the stable channel install them at night.
 
-## 1.1.2
+## 1.2.0
+
+The whole server works for MariaDB: memory, processor, disk, the kernel and the nights. And the domain of the database says how to connect.
+
+### A server that is there for MariaDB
+
+- **Temporary files are on the disk, not in memory.** Ubuntu 26.04 keeps `/tmp` in memory, and MariaDB wrote there its large sorts, temporary tables and new indexes: sorting a table of 1.4 million rows took 4.6 GB of it, a new index 940 MB. They go to `/var/tmp`, and take none. A directory you chose yourself stays.
+- Sorts and temporary tables never fill the disk: all together they can take half of what is free, one connection three quarters of that. A query without an end stops with an error; before, the limit was 1 TB. A new index takes the room it needs.
+- MariaDB comes first. With four copies being compressed, it kept about half of its speed; now it keeps more than 80%. Short of memory, the kernel ends a copy before the panel, and the panel before MariaDB; one worker that ends does not take the others with it.
+- What long transactions leave behind (the undo log) is given back to the disk. After a restart, 75% of the data in use comes back to memory by itself: it was 25%.
+- An `ALTER` that waits for a table in use gives up after 5 minutes. While it waits nobody else can use that table, and it could last a day. For a longer wait: `lock_wait_timeout` in a file of your own.
+- The service of MariaDB can do less on the server: change the clock or the name of the host, read the log of the kernel, make setuid files.
+- When a library MariaDB uses gets a fix, or a setting waits for a restart, the update of the server restarts MariaDB at night, between copies. Before, it went on with the old library until somebody restarted it. PHP and the workers too.
+- *Monitor → Settings → Performance* shows the rest of the server, and the settings that are yours. The checkup says when SSH lets in with a password: Mario does not change that by itself.
+- Fixed: Ubuntu's own updates (`unattended-upgrades`, `needrestart`) could restart MariaDB at any hour, also in the middle of a copy. The file that prevents it was written only when the nightly updates were changed in the panel; now it is written by the installer and by every update.
+- Fixed: a setting in `99-local.cnf` won only until Mario tuned MariaDB again, or after a restart. Now it is left alone.
+
+### The page of the database
 
 - The domain of the database says how to connect. Whoever opens it in a browser finds the host ready to copy, the port, and a link to the guide. Small and quiet, light or dark; it loads nothing from other servers. Before, it was a line of text.
 - The page does not say who can connect, nor where the panel is. A database on the same domain as the panel has none: the panel answers there.
 - Nothing to do after the update: Caddy's file is written again by itself. If you had changed `/etc/caddy/mario.caddy` by hand it is left alone, and the domain answers as before.
+
+### Fixed
+
+- The icon of your account, top right, had the first letter of your email. It has the initials of your name: change it in *Settings*.
+
+### After the update
+
+- The new settings are used at once, except the place of the temporary files and the limits of the service: they wait for a restart of MariaDB, which takes a few seconds. It happens by itself the first night after, between copies; or press *Restart MariaDB* in *Monitor → Settings → Performance*. With the nightly updates of the server off, it is up to you.
 
 ## 1.1.1
 

@@ -19,7 +19,7 @@
 @if (! empty($state['error']))<p class="notice notice-warn"><span>{{ $state['error'] }}</span></p>@endif
 @if (! empty($state['restart_needed']))
 <div class="notice notice-warn">
-    <span>{{ Format::many(count($state['restart_needed']), 'setting') }} {{ count($state['restart_needed']) === 1 ? 'waits' : 'wait' }} for a restart of MariaDB: it reads {{ count($state['restart_needed']) === 1 ? 'it' : 'them' }} only when it starts.</span>
+    <span>{{ Format::many(count($state['restart_needed']), 'setting') }} {{ count($state['restart_needed']) === 1 ? 'waits' : 'wait' }} for a restart of MariaDB: it reads {{ count($state['restart_needed']) === 1 ? 'it' : 'them' }} only when it starts. @if ($atNight && $choices['auto'])It happens tonight by itself, between copies; or now.@endif</span>
     <form method="POST" action="{{ route('monitor.performance.restart') }}" class="inline-form" data-confirm="Restart MariaDB now? It takes a few seconds: applications lose their connection and have to connect again. It does not start while a copy or a restore is running." data-confirm-label="Restart">@csrf<button type="submit" class="btn btn-sm">Restart MariaDB</button></form>
 </div>
 @endif
@@ -63,7 +63,22 @@
         @endforeach
         </tbody>
     </table></div>
+    @if (! empty($state['own']))<p class="card-foot muted text-sm"><span>Set by you, and left alone: @foreach ($state['own'] as $name)<code>{{ $name }}</code>{{ $loop->last ? '.' : ', ' }}@endforeach</span></p>@endif
     <p class="card-foot muted text-sm"><span>Settings of your own go in <code>/etc/mysql/mariadb.conf.d/99-local.cnf</code>: they win over these. Connections and timeouts are in <a href="{{ route('monitor.settings') }}">Limits and alerts</a>.</span></p>
 </section>
+
+@if ($around !== [])
+<section class="card card-flush" id="around">
+    <div class="card-head"><h2>Around MariaDB</h2></div>
+    <div class="table-wrap"><table>
+        <thead><tr><th>The rest of the server</th><th class="col-num">How it is</th></tr></thead>
+        <tbody>
+        @foreach ($around as $line)
+            <tr><td><span class="cell-main">{{ $line['name'] }}</span><span class="cell-sub">{{ $line['about'] }}</span></td><td class="col-num">{{ $line['value'] }}</td></tr>
+        @endforeach
+        </tbody>
+    </table></div>
+</section>
+@endif
 @endunless
 @endsection

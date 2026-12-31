@@ -48,6 +48,32 @@ class Plan(unittest.TestCase):
         self.assertEqual(700, chosen['max_connections'])
         self.assertAlmostEqual(0.3 * 8 * GB, chosen['innodb_buffer_pool_size'], delta=16 * MB)
 
+    def test_temporary_files_go_to_the_disk_and_never_fill_it(self):
+        self.assertNotIn('tmpdir', tune.plan(server(4)), 'somebody chose where')
+        self.assertEqual('/var/tmp', tune.plan(server(4, tmpdir='/var/tmp'))['tmpdir'])
+        room = tune.temporary_space(40 * GB)
+        self.assertEqual(20 * GB, room['max_tmp_total_space_usage'])
+        self.assertEqual(15 * GB, room['max_tmp_session_space_usage'])
+        # The files in use come back when their query ends: the limit does not chase its own tail.
+        self.assertEqual(room, tune.temporary_space(30 * GB, 10 * GB))
+        self.assertEqual(256 * MB, tune.temporary_space(0)['max_tmp_total_space_usage'])
+
+    def test_mariadb_comes_first(self):
+        told = {name: dict(line.split('=', 1) for line in lines) for name, lines in tune.services(server(4), ['php8.5-fpm']).items()}
+        scores = [int(told[name]['OOMScoreAdjust']) for name in ('mariadb', 'php8.5-fpm', 'supervisor')]
+        self.assertEqual(scores, sorted(scores))
+        self.assertGreater(int(told['mariadb']['CPUWeight']), 100)
+        self.assertLess(int(told['supervisor']['CPUWeight']), 100)
+        self.assertEqual('continue', told['supervisor']['OOMPolicy'], 'one worker does not take the others with it')
+        self.assertNotIn('OOMScoreAdjust', ''.join(tune.services(server(4, container=True))['mariadb']))
+
+    def test_a_file_after_the_one_of_mario_wins(self):
+        settings = {'innodb_buffer_pool_size': 2 * GB, 'lock_wait_timeout': 300, 'max_connections': 200}
+        mine = ['--max-connections=50', '--innodb_buffer_pool_size=2G', '--lock_wait_timeout=300', '--max_connections=200']
+        self.assertEqual([], tune.others_say(settings, mine))
+        self.assertEqual([], tune.others_say(settings, []))
+        self.assertEqual(['innodb_buffer_pool_size', 'lock_wait_timeout'], tune.others_say(settings, [*mine, '--innodb-buffer-pool-size=1G', '--loose-lock-wait-timeout=60', '--skip-networking']))
+
     def test_the_file(self):
         text = tune.for_file({'innodb_buffer_pool_size': 2 * GB, 'tmp_table_size': 48 * MB, 'thread_cache_size': 128, 'query_cache_size': 0, 'max_connections': 1024})
         self.assertEqual('innodb_buffer_pool_size = 2G\ntmp_table_size = 48M\nthread_cache_size = 128\nquery_cache_size = 0\nmax_connections = 1024\n', text)

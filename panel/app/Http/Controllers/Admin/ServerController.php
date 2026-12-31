@@ -8,6 +8,7 @@ use App\MariaDb\EngineException;
 use App\MariaDb\Server;
 use App\Services\MarioFirewall;
 use App\Services\MarioTuning;
+use App\Services\MarioUpdates;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -18,7 +19,7 @@ use RuntimeException;
  */
 class ServerController extends Controller
 {
-    public function performance(MarioTuning $tuning, Server $server): View
+    public function performance(MarioTuning $tuning, MarioUpdates $updates, Server $server): View
     {
         $state = $tuning->state();
         try {
@@ -29,7 +30,7 @@ class ServerController extends Controller
         }
 
         return view('monitor.performance', [
-            'managed' => $tuning->managed(), 'state' => $state, 'settings' => $tuning->settings(), 'status' => $status,
+            'managed' => $tuning->managed(), 'state' => $state, 'settings' => $tuning->settings(), 'around' => $tuning->around(), 'atNight' => $updates->systemAutomatic(), 'status' => $status,
             'choices' => ($state['choices'] ?? []) + ['profile' => 'fast', 'memory' => 'auto', 'swap' => 'auto', 'auto' => true],
         ]);
     }

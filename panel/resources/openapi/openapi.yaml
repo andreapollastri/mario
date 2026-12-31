@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Mario API
-  version: 1.1.2
+  version: 1.2.0
   description: |
     JSON API of the Mario panel: MariaDB databases, their users and the addresses they accept, copies
     and restores, mirrors, transfers, the data itself, and the accounts of the panel.

@@ -25,7 +25,13 @@ class MarioTuning
         'sort_buffer_size' => 'For each connection that sorts, on top of the rest.',
         'join_buffer_size' => 'For each join that finds no index.',
         'aria_pagecache_buffer_size' => 'Memory for temporary tables on disk.',
+        'tmpdir' => 'Where large sorts, temporary tables and new indexes are worked out: on the disk. Ubuntu keeps /tmp in memory, and there they would take the memory of the data.',
+        'innodb_max_undo_log_size' => 'What long transactions leave behind: past this, it is given back to the disk.',
+        'innodb_buffer_pool_dump_pct' => 'How much of the data in use comes back to memory by itself after a restart, in percent.',
+        'lock_wait_timeout' => 'Seconds an ALTER waits for a table in use. While it waits nobody else can use the table: then it gives up, and can be tried again.',
     ];
+
+    public function __construct(private MarioUpdates $updates) {}
 
     /** @return array<string, mixed> */
     public function state(): array
@@ -59,6 +65,26 @@ class MarioTuning
         }
 
         return $lines;
+    }
+
+    /**
+     * What is set around MariaDB, for a server that is there for it.
+     *
+     * @return list<array{name: string, about: string, value: string}>
+     */
+    public function around(): array
+    {
+        $state = $this->state();
+        if (! isset($state['temporary']['limit'])) {
+            return [];
+        }
+
+        return [
+            ['name' => 'Temporary files', 'about' => 'Sorts and temporary tables, all together, never take more than half of the free disk; one connection, three quarters of that. A query without an end stops with an error, and the disk is not full for everybody.', 'value' => 'up to '.Format::bytes((int) $state['temporary']['limit'])],
+            ['name' => 'Processor and disk', 'about' => 'When both want them, copies, imports and mirrors take what MariaDB leaves.', 'value' => 'MariaDB first'],
+            ['name' => 'Short of memory', 'about' => 'The kernel ends a copy before the panel, and the panel before MariaDB. The others go on.', 'value' => 'MariaDB last'],
+            ['name' => 'Libraries', 'about' => 'When a library MariaDB uses gets a fix, MariaDB starts again with it at night, between copies. The same for settings that wait for a restart.', 'value' => $this->updates->systemAutomatic() ? 'at night' : 'with your updates'],
+        ];
     }
 
     /** @param  array{profile: string, memory: ?int, swap: string, auto: bool}  $choices */

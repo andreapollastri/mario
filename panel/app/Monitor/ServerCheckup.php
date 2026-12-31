@@ -6,11 +6,12 @@ use App\Access\DbUsers;
 use App\MariaDb\Server;
 use App\Models\DbUser;
 use App\Models\RetiredAccount;
+use App\Services\MarioTuning;
 use App\Support\Format;
 use Illuminate\Support\Facades\Cache;
 
 /**
- * What concerns the server and not one of its databases: accounts, encryption, memory.
+ * What concerns the server and not one of its databases: accounts, encryption, the way in.
  */
 class ServerCheckup
 {
@@ -19,7 +20,7 @@ class ServerCheckup
     /** @var list<Finding> */
     private array $findings = [];
 
-    public function __construct(private Server $server, private Problems $problems) {}
+    public function __construct(private Server $server, private Problems $problems, private MarioTuning $tuning) {}
 
     public function run(): int
     {
@@ -27,6 +28,7 @@ class ServerCheckup
         $this->strangers();
         $this->users();
         $this->encryption();
+        $this->ssh();
 
         $this->problems->record(null, Problems::SECURITY, $this->findings, true);
         Cache::forever('mario.checkup.server', now()->toIso8601String());
@@ -112,6 +114,15 @@ class ServerCheckup
         if ($until !== false && $until < now()->addDays(10)->timestamp) {
             $days = (int) floor(($until - now()->timestamp) / 86400);
             $this->add('no-certificate', 'error', 'tls', $days < 0 ? 'The TLS certificate of MariaDB has ended' : 'The TLS certificate of MariaDB ends in '.Format::many($days, 'day'), 'Applications that check it stop connecting to '.DbUsers::host().'.', 'On the server: mario domains status says why it was not renewed.');
+        }
+    }
+
+    /** Whoever comes in by SSH as root has every database. Mario says so, and does not touch it: a mistake there leaves everybody out. */
+    private function ssh(): void
+    {
+        $ssh = $this->tuning->state()['ssh'] ?? null;
+        if ($ssh['passwords'] ?? false) {
+            $this->add('ssh-passwords', $ssh['root'] ? 'warning' : 'info', 'ssh', $ssh['root'] ? 'SSH lets root in with a password' : 'SSH accepts passwords', 'Programs try passwords on port 22 of every server, all day. Whoever guesses one here has the databases, the copies and the panel.', 'Check first that you come in with a key, from a second window. Then, on the server: echo "PasswordAuthentication no" | sudo tee /etc/ssh/sshd_config.d/00-keys-only.conf && sudo systemctl reload ssh');
         }
     }
 

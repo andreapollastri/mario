@@ -157,6 +157,7 @@ setup_schedule() {
     done
     if [ "$changed" = 1 ]; then systemctl daemon-reload; fi
     systemctl enable --now mario-tune.timer cron.service >/dev/null 2>&1 || true
+    bash "$REPO_ROOT/scripts/mario-update" own-updates || echo "Warning: Ubuntu's own updates may restart MariaDB at any hour" >&2
 }
 
 setup_caddy() {

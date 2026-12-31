@@ -15,9 +15,11 @@
 #   mario tune watch             what the timer runs: swap that grows and shrinks, a resized server
 #
 # What it writes: /etc/mysql/mariadb.conf.d/90-mario-tuning.cnf, /etc/sysctl.d/60-mario.conf, a
-# drop-in of mariadb.service, and swap files in /var/lib/mario-swap. Settings of your own go in a file
-# that sorts after it, such as /etc/mysql/mariadb.conf.d/99-local.cnf: they win, and are not touched.
+# drop-in (mario.conf) of the services of MariaDB, of the workers and of PHP, and swap files in
+# /var/lib/mario-swap. Settings of your own go in a file that sorts after it, such as
+# /etc/mysql/mariadb.conf.d/99-local.cnf: they win, and are not touched.
 #
+import glob
 import json
 import os
 import shutil
@@ -31,7 +33,7 @@ CONF = '/etc/mario/tune.json'
 STATE = '/var/lib/mario-tune/state.json'
 CNF = '/etc/mysql/mariadb.conf.d/90-mario-tuning.cnf'
 SYSCTL = '/etc/sysctl.d/60-mario.conf'
-DROPIN = '/etc/systemd/system/mariadb.service.d/mario.conf'
+DROPIN = '/etc/systemd/system/%s.service.d/mario.conf'
 SWAP_DIR = '/var/lib/mario-swap'
 # Ubuntu 26.04 keeps the data in the first one; a server that came from an older release, in the second.
 DATA_DIRS = ('/var/lib/mariadb', '/var/lib/mysql')
@@ -39,7 +41,9 @@ DATA_DIRS = ('/var/lib/mariadb', '/var/lib/mysql')
 KB, MB, GB = 1024, 1024 ** 2, 1024 ** 3
 DEFAULTS = {'auto': True, 'profile': 'fast', 'memory': 'auto', 'connections': 'auto', 'swap': 'auto'}
 # MariaDB reads these only when it starts.
-AT_START = {'innodb_buffer_pool_size_max', 'innodb_log_buffer_size', 'aria_pagecache_buffer_size', 'back_log'}
+AT_START = {'innodb_buffer_pool_size_max', 'innodb_log_buffer_size', 'aria_pagecache_buffer_size', 'back_log', 'tmpdir'}
+# On a disk, and AppArmor lets MariaDB write there.
+TMP_DIR = '/var/tmp'
 
 
 # --------------------------------------------------------------- the numbers --
@@ -54,7 +58,8 @@ def rounded(value, step):
 
 
 def plan(server, choices=None):
-    """The settings of MariaDB for a server: {'ram', 'cpus', 'disk' ('nvme', 'ssd', 'hdd'), 'disk_free'}.
+    """The settings of MariaDB for a server: {'ram', 'cpus', 'disk' ('nvme', 'ssd', 'hdd'), 'disk_free',
+    'disk_total', 'tmpdir' (where its temporary files should go; None: where they are)}.
 
     Everything here shares the server with the panel, Caddy and the system, which get their part
     first; then the connections; what is left is the buffer pool, where the data is kept in memory.
@@ -115,6 +120,38 @@ def plan(server, choices=None):
         'key_buffer_size': 8 * MB,
         'aria_pagecache_buffer_size': rounded(clamp(32 * MB, ram / 48, 512 * MB), 8 * MB),
         'query_cache_size': 0,
+        # Ubuntu keeps /tmp in memory: a large sort or a new index would take the memory of the data.
+        **({'tmpdir': server['tmpdir']} if server.get('tmpdir') else {}),
+        # What long transactions leave behind is given back to the disk, instead of staying for ever.
+        'innodb_undo_log_truncate': 'ON',
+        'innodb_max_undo_log_size': rounded(clamp(128 * MB, server.get('disk_total', 0) / 100, 1 * GB), 64 * MB),
+        # After a restart the data in use comes back by itself, most of it and not a quarter.
+        'innodb_buffer_pool_dump_pct': 40 if disk == 'hdd' else 75,
+        # An ALTER that waits for a table keeps everybody else out of it: for minutes, not for a day.
+        'lock_wait_timeout': 300,
+    }
+
+
+def temporary_space(free, used=0):
+    """How much of the disk sorts and temporary tables may take: a query without an end stops with an
+    error before the disk is full, which would stop MariaDB for everybody."""
+    total = max(256 * MB, rounded((free + used) / 2, 64 * MB))
+    return {'max_tmp_total_space_usage': total, 'max_tmp_session_space_usage': rounded(total * 0.75, 64 * MB)}
+
+
+def services(server, php=()):
+    """What systemd is told: {service: [settings]}. MariaDB comes first; the workers, which copy and
+    import, take the processor and the disk it leaves, and are the first to end when memory runs out."""
+    return {
+        'mariadb': [
+            'LimitNOFILE=131072', 'TimeoutStartSec=30min', 'TimeoutStopSec=15min',
+            *([] if server.get('container') else ['OOMScoreAdjust=-600']), 'CPUWeight=400', 'IOWeight=400',
+            # It has no use for any of these, and neither has who breaks into it.
+            'ProtectClock=true', 'ProtectHostname=true', 'ProtectKernelLogs=true', 'RestrictSUIDSGID=true', 'SystemCallArchitectures=native', 'LimitCORE=0',
+        ],
+        # One worker that ends for lack of memory is started again: it does not take the others with it.
+        'supervisor': ['OOMScoreAdjust=500', 'OOMPolicy=continue', 'CPUWeight=40', 'IOWeight=40'],
+        **{name: ['OOMScoreAdjust=200', 'OOMPolicy=continue'] for name in php},
     }
 
 
@@ -134,7 +171,13 @@ def system(server):
         'net.ipv4.tcp_keepalive_time': 300,
         'net.ipv4.tcp_keepalive_intvl': 30,
         'net.ipv4.tcp_keepalive_probes': 5,
+        # Applications keep connections open: the first answer after a pause goes at full speed.
+        'net.ipv4.tcp_slow_start_after_idle': 0,
+        # Through a VPN that drops large packets, answers get smaller instead of never arriving.
+        'net.ipv4.tcp_mtu_probing': 1,
         'fs.aio-max-nr': 1048576,
+        # A kernel that stops starts again by itself: nobody is there to press the button.
+        'kernel.panic': 10,
     }
 
 
@@ -180,15 +223,28 @@ def swap_chunk(server):
     return int(clamp(512 * MB, rounded(server['ram'] / 2, 512 * MB), 4 * GB))
 
 
+def as_text(name, value):
+    """A value as it is written in the file, sizes in the largest unit that fits."""
+    if ('size' in name or 'buffer' in name) and isinstance(value, int) and value and name not in ('thread_cache_size', 'innodb_buffer_pool_dump_pct'):
+        for unit, letter in ((GB, 'G'), (MB, 'M'), (KB, 'K')):
+            if value % unit == 0:
+                return f'{value // unit}{letter}'
+    return str(value)
+
+
 def for_file(settings):
-    """The settings as lines of a configuration file, sizes in the largest unit that fits."""
-    def text(name, value):
-        if ('size' in name or 'buffer' in name) and value and name not in ('thread_cache_size',):
-            for unit, letter in ((GB, 'G'), (MB, 'M'), (KB, 'K')):
-                if value % unit == 0:
-                    return f'{value // unit}{letter}'
-        return str(value)
-    return ''.join(f'{name} = {text(name, value)}\n' for name, value in settings.items())
+    """The settings as lines of a configuration file."""
+    return ''.join(f'{name} = {as_text(name, value)}\n' for name, value in settings.items())
+
+
+def others_say(settings, options):
+    """The settings that a file after the one of Mario changes: they belong to whoever wrote it.
+    options: the lines of my_print_defaults, in the order MariaDB reads them."""
+    last = {}
+    for line in options:
+        name, _, value = line.strip().lstrip('-').partition('=')
+        last[name.replace('-', '_').removeprefix('loose_')] = value
+    return sorted(name for name, value in settings.items() if last.get(name, as_text(name, value)) != as_text(name, value))
 
 
 def choose(choices, changes):
@@ -305,6 +361,26 @@ def data_bytes(path):
     return total
 
 
+def in_memory(path):
+    return run('findmnt', '-no', 'FSTYPE', '-T', path).stdout.strip() in ('tmpfs', 'ramfs')
+
+
+def tmp_dir():
+    """Where the temporary files of MariaDB should go, or None: where they are is somebody's choice."""
+    now = (sql('SELECT @@tmpdir') or [['/tmp']])[0][0]
+    return TMP_DIR if now == TMP_DIR or (in_memory(now) and not in_memory(TMP_DIR)) else None
+
+
+def ssh_doors():
+    """Whether SSH lets in with a password, and root with it; None when it cannot be told. Only told to
+    the checkup of the panel: a change here could leave everybody out."""
+    said = dict(line.split(' ', 1) for line in run('sshd', '-T').stdout.lower().splitlines() if ' ' in line)
+    if 'passwordauthentication' not in said:
+        return None
+    passwords = 'yes' in (said['passwordauthentication'], said.get('kbdinteractiveauthentication'))
+    return {'passwords': passwords, 'root': passwords and said.get('permitrootlogin') == 'yes'}
+
+
 def cgroup_limit():
     """The memory a container may use, when it is less than what the machine has."""
     value = read('/sys/fs/cgroup/memory.max').strip()
@@ -318,7 +394,7 @@ def this_server():
     ram = min(memory['MemTotal'], cgroup_limit() or memory['MemTotal'])
     return {
         'ram': ram, 'available': memory.get('MemAvailable', 0), 'cpus': len(os.sched_getaffinity(0)),
-        'disk': disk_kind(path), 'disk_free': disk.free, 'disk_total': disk.total, 'data': data_bytes(path), 'container': in_container(),
+        'disk': disk_kind(path), 'disk_free': disk.free, 'disk_total': disk.total, 'data': data_bytes(path), 'container': in_container(), 'tmpdir': tmp_dir(),
     }
 
 
@@ -361,11 +437,36 @@ def apply_live(settings, before):
             say(f'{name} could not be changed while MariaDB runs: it takes a restart')
 
 
+def follow_disk():
+    """The room for temporary files, from the disk they are on and what is free there now."""
+    rows = sql("SELECT @@tmpdir, (SELECT VARIABLE_VALUE FROM information_schema.GLOBAL_STATUS WHERE VARIABLE_NAME = 'TMP_SPACE_USED')")
+    if not rows or not rows[0][1].isdigit():
+        return None  # MariaDB does not answer, or is older than 11.5
+    path = rows[0][0].split(':')[0]
+    wanted = temporary_space(shutil.disk_usage(path).free, int(rows[0][1]))
+    mine = {name: value for name, value in wanted.items() if name not in said_by_others(wanted)}
+    now = running(mine) or {}
+    for name, value in mine.items():
+        if name in now and abs(now[name] - value) > value * 0.1:
+            sql(f'SET GLOBAL {name} = {value}')
+    return {'path': path, 'memory': in_memory(path), 'limit': (running(wanted) or wanted).get('max_tmp_total_space_usage')}
+
+
+def said_by_others(settings):
+    return others_say(settings, run('my_print_defaults', '--mysqld').stdout.splitlines())
+
+
+def started_before(path):
+    """Whether MariaDB started before a file was written."""
+    since = run('systemctl', 'show', 'mariadb', '-p', 'ExecMainStartTimestamp', '--value', '--timestamp=unix').stdout.strip().lstrip('@')
+    return since.isdigit() and os.path.exists(path) and int(since) < int(os.path.getmtime(path))
+
+
 def needs_restart(settings):
     now = running(settings)
     if now is None:
         return []
-    return [name for name in settings if name in AT_START and name in now and not close_enough(settings[name], now[name])
+    return (['mariadb.service'] if started_before(DROPIN % 'mariadb') else []) + [name for name in settings if name in AT_START and name in now and not close_enough(settings[name], now[name])
             # A smaller ceiling than the one it started with changes nothing until the server shrinks.
             and not (name == 'innodb_buffer_pool_size_max' and now[name] >= settings['innodb_buffer_pool_size'])]
 
@@ -383,6 +484,34 @@ def swap_now(state):
 
 def active_swaps():
     return [line.split()[0] for line in read('/proc/swaps').splitlines()[1:]]
+
+
+def tell_systemd(server):
+    """The drop-ins, and at once what can change without a restart: who comes first, who ends first."""
+    php = [f"php{path.split('/')[3]}-fpm" for path in glob.glob('/etc/php/*/fpm/pool.d/mario.conf')]
+    wanted = services(server, php)
+    text = '# Written by Mario (mario tune): it is overwritten. Yours go in a file after this one.\n[Service]\n'
+    if any([write(DROPIN % name, text + '\n'.join(lines) + '\n') for name, lines in wanted.items()]):
+        run('systemctl', 'daemon-reload')
+        for name, lines in wanted.items():
+            weights = [line for line in lines if 'Weight=' in line]
+            if weights:
+                run('systemctl', 'set-property', '--runtime', f'{name}.service', *weights)
+    for name, lines in wanted.items():
+        score = next((line.split('=')[1] for line in lines if line.startswith('OOMScoreAdjust=')), None)
+        for pid in processes(name) if score else []:
+            try:
+                with open(f'/proc/{pid}/oom_score_adj', 'r+') as file:
+                    if file.read().strip() != score:
+                        file.seek(0)
+                        file.write(score)
+            except OSError:
+                pass  # it ended meanwhile
+
+
+def processes(service):
+    group = run('systemctl', 'show', f'{service}.service', '-p', 'ControlGroup', '--value').stdout.strip()
+    return read(f'/sys/fs/cgroup{group}/cgroup.procs').split() if group else []
 
 
 def add_swap(size):
@@ -482,6 +611,7 @@ def picture(server, choices, state, settings=None):
         **state, 'server': server, 'choices': choices, 'settings': settings, 'running': now or {}, 'answers': now is not None,
         'restart_needed': needs_restart(settings) if settings else [],
         'swap': {'total': swap['total'], 'used': swap['used'], 'files': swap['files'], 'calm_since': swap['calm_since'], 'note': state.get('swap', {}).get('note')},
+        'ssh': ssh_doors(),
         'memory_pressure': float(pressure[1].split()[0]) if len(pressure) > 1 else None, 'checked_at': stamp(),
     }
 
@@ -500,9 +630,10 @@ def apply(restart=False):
                f"# {server['ram'] / GB:.1f} GB of memory, {server['cpus']} CPU, {server['disk']}; profile: {choices['profile']}.\n[mariadbd]\n" + for_file(settings))
     if write(SYSCTL, '# Written by Mario (mario tune).\n' + ''.join(f'{name} = {value}\n' for name, value in system(server).items())):
         run('sysctl', '-q', '-e', '-p', SYSCTL)
-    if write(DROPIN, '# Written by Mario (mario tune). Short of memory, the kernel stops something else first.\n[Service]\nLimitNOFILE=131072\n'
-                     + ('' if server['container'] else 'OOMScoreAdjust=-600\n') + 'TimeoutStartSec=30min\nTimeoutStopSec=15min\n'):
-        run('systemctl', 'daemon-reload')
+    tell_systemd(server)
+    # A file after this one wins: what it says is not changed while MariaDB runs either.
+    state['own'] = said_by_others(settings)
+    settings = {name: value for name, value in settings.items() if name not in state['own']}
 
     if state.get('settings') == settings:
         apply_live(settings, state.get('applied', settings))
@@ -522,6 +653,7 @@ def apply(restart=False):
             save(picture(server, choices, state, {}))
             return 1
     state.pop('error', None)
+    state['temporary'] = follow_disk()
     save(picture(server, choices, state, settings))
     return 0
 
@@ -553,6 +685,7 @@ def watch():
             calm['note'] = add_swap(swap_chunk(server))
         elif step == 'shrink' and drop_swap(swap['names'][-1]):
             calm['calm_since'] = None
+        state['temporary'] = follow_disk()
     save(picture(server, choices, state))
     return 0
 

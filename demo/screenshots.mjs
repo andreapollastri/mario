@@ -20,7 +20,7 @@ const base = process.env.MARIO_DEMO_URL ?? 'http://127.0.0.1:8098';
 const only = process.argv.slice(2);
 const wanted = (name) => only.length === 0 || only.includes(name);
 
-/** name: [path, options]. tall: how much of a long page to show; then: what to do before the picture. */
+/** name: [path, options]. tall: how much of a long page to show; only: one part of it; then: what to do before the picture. */
 const PAGES = {
   dashboard: ['/dashboard'],
   databases: ['/databases'],
@@ -48,6 +48,7 @@ const PAGES = {
   'slow-query': ['/databases/shop/monitor/slow-queries', { then: (page) => page.locator('a[href*="/slow-queries/"]').first().click(), tall: 1300 }],
   live: ['/monitor/live', { tall: 900 }],
   performance: ['/monitor/performance', { tall: 1500 }],
+  'performance-server': ['/monitor/performance', { only: '#around' }],
   'server-limits': ['/monitor/settings', { tall: 1300 }],
   'db-users': ['/db-users'],
   'db-user': ['/db-users/shop_app', { tall: 1300 }],
@@ -97,16 +98,17 @@ async function session(theme) {
   return page;
 }
 
-async function take(page, name, tall = 1200) {
+async function take(page, name, tall = 1200, part = null) {
   await page.waitForLoadState('networkidle');
   await page.evaluate(() => document.fonts.ready);
+  if (part) { await page.locator(part).screenshot({ path: resolve(out, `${name}.png`) }); console.log(`  ${name}`); return; }
   const height = await page.evaluate(() => document.documentElement.scrollHeight);
   await page.screenshot({ path: resolve(out, `${name}.png`), fullPage: true, clip: { x: 0, y: 0, width: 1280, height: Math.max(720, Math.min(height, tall)) } });
   console.log(`  ${name}`);
 }
 
 async function visit(page, name, key) {
-  const [path, { then, tall } = {}] = PAGES[key];
+  const [path, { then, tall, only: part } = {}] = PAGES[key];
   await page.goto(base + path);
   if (page.url().includes('confirm-password')) {
     await page.fill('[name=password]', 'mario-demo');
@@ -114,7 +116,7 @@ async function visit(page, name, key) {
     await page.goto(base + path);
   }
   if (then) { await page.waitForLoadState('networkidle'); await then(page); await page.waitForTimeout(400); }
-  await take(page, name, tall);
+  await take(page, name, tall, part);
 }
 
 await mkdir(out, { recursive: true });

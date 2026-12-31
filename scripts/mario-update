@@ -412,7 +412,6 @@ cmd_ensure() {
     lock
     say "Mario $(installed): the install steps of $REPO_ROOT"
     install_tree
-    own_mariadb_updates
     record_mariadb
     reload_php_fpm
     state_merge --arg c "$(installed)" --arg cc "$(installed_commit)" '. + {current: $c, current_commit: $cc}'
@@ -619,17 +618,34 @@ after_mariadb() {
     fi
     after_mariadb_down
     now=$(mariadb_version)
-    [ "$now" = "$MARIADB_BEFORE" ] || say "MariaDB $MARIADB_BEFORE → $now"
+    [ "$now" != "$MARIADB_BEFORE" ] || return 0
+    say "MariaDB $MARIADB_BEFORE → $now"
     state_merge --arg f "$MARIADB_BEFORE" --arg n "$now" --arg t "$(now)" '.system = ((.system // {}) + {mariadb: ((.system.mariadb // {}) + {version: $n, previous: $f, updated_at: $t, available: ""})})'
+}
+
+# A library was replaced under a service: it goes on with the old one, flaws included, until it starts again.
+old_libraries() {
+    local pid group
+    group=$(systemctl show "$1" -p ControlGroup --value 2>/dev/null || true)
+    [ -n "$group" ] || return 1
+    for pid in $(cat "/sys/fs/cgroup$group/cgroup.procs" 2>/dev/null || true); do
+        if grep -qsE '\.so[^ ]* \(deleted\)$' "/proc/$pid/maps"; then return 0; fi
+    done
+    return 1
+}
+# …or, for MariaDB, there are settings that it reads only when it starts (mario tune).
+mariadb_waits() {
+    old_libraries mariadb.service && return 0
+    [ "$(jq -r 'if .choices.auto == false then 0 else (.restart_needed // [] | length) end' "$ROOT/var/lib/mario-tune/state.json" 2>/dev/null || echo 0)" -gt 0 ]
 }
 
 restart_services() { # restart_services all|CHANGES_FILE — PHP-FPM, the workers and Caddy (all, or those whose packages changed)
     local u
-    if [ "$1" = all ] || grep -qE '^php[0-9.]*-' "$1"; then
-        for u in $(php_fpm_units); do say "restarting $u"; systemctl restart "$u" || say "$u did not restart"; done
-    fi
+    for u in $(php_fpm_units); do
+        if [ "$1" = all ] || grep -qE '^php[0-9.]*-' "$1" || old_libraries "$u"; then say "restarting $u"; systemctl restart "$u" || say "$u did not restart"; fi
+    done
     # The workers finish their task first: nothing under way is cut short.
-    if [ "$1" = all ] || grep -qE '^(php[0-9.]*-|supervisor )' "$1"; then say "restarting the workers"; /usr/local/bin/mario workers restart >/dev/null || say "the workers did not restart: sudo mario workers"; fi
+    if [ "$1" = all ] || grep -qE '^(php[0-9.]*-|supervisor )' "$1" || old_libraries supervisor.service; then say "restarting the workers"; /usr/local/bin/mario workers restart >/dev/null || say "the workers did not restart: sudo mario workers"; fi
     if [ "$1" = all ] || grep -qE '^caddy ' "$1"; then say "restarting caddy"; systemctl restart caddy || say "caddy did not restart"; fi
     if [ "$1" = all ] && ! mariadb_ok; then say "restarting mariadb"; systemctl restart mariadb || say "mariadb did not restart"; fi
 }
@@ -690,6 +706,13 @@ cmd_system() {
         say "restarting the services whose packages changed"
         restart_services "$CHANGES"
     fi
+    # Its package did not change, and yet it has to start again: here, between copies, and at no other hour.
+    if [ "$held" = 0 ] && mariadb_waits && before_mariadb "$wait"; then
+        say "restarting MariaDB: a library changed under it, or settings wait for it"
+        systemctl restart mariadb || say "mariadb did not restart"
+        after_mariadb
+        held=3
+    fi
     if ! healthy; then
         say "Mario does not answer: restarting its services once more"
         restart_services all
@@ -708,10 +731,10 @@ cmd_system() {
 
     if [ "$count" -gt 0 ]; then
         say "the server is up to date: $count changed"
-        finish_system ok "Updated $count $([ "$count" = 1 ] && echo package || echo packages)$([ "$held" = 2 ] && echo ", MariaDB included")$([ "$held" = 1 ] && echo "; MariaDB waits for the copies that are running").$([ "$held" = 2 ] && echo " It runs $(mariadb_version).")" "$CHANGES"
+        finish_system ok "Updated $count $([ "$count" = 1 ] && echo package || echo packages)$([ "$held" = 2 ] && echo ", MariaDB included")$([ "$held" = 1 ] && echo "; MariaDB waits for the copies that are running").$([ "$held" = 3 ] && echo " MariaDB started again.")$([ "$held" = 2 ] && echo " It runs $(mariadb_version).")" "$CHANGES"
     else
         say "the server was already up to date"
-        finish_system up-to-date "Everything was already on its newest version." "$CHANGES"
+        finish_system up-to-date "Everything was already on its newest version.$([ "$held" = 3 ] && echo " MariaDB started again.")" "$CHANGES"
     fi
     rm -f "$CHANGES" "$before" "$after"
 }
@@ -727,15 +750,19 @@ cmd_system_start() { # cmd_system_start [mariadb]
     jq -n --arg u "$unit" '{ok: true, unit: $u}'
 }
 
-# While Mario updates the server every night, unattended-upgrades leaves MariaDB alone: it would
-# restart it at any hour, in the middle of a copy.
+# While Mario updates the server every night, unattended-upgrades and needrestart leave MariaDB alone:
+# they would restart it at any hour, in the middle of a copy.
 own_mariadb_updates() {
     load_conf
     [ -d "$ROOT/etc/apt/apt.conf.d" ] || return 0
     if [ "${SYSTEM_UPDATE:-1}" = 1 ]; then
+        mkdir -p "$ROOT/etc/needrestart/conf.d"
+        # shellcheck disable=SC2016 # it is Perl
+        printf '%s\n' '# Written by Mario: it restarts them itself, every night, between copies (mario update system).' \
+            '$nrconf{override_rc}{qr(^(mariadb|supervisor)\.service$)} = 0;' > "$ROOT/etc/needrestart/conf.d/mario.conf"
         printf '// Written by Mario: it updates MariaDB itself, every night (mario update system).\nUnattended-Upgrade::Package-Blacklist { "^mariadb-"; };\n' > "$ROOT/etc/apt/apt.conf.d/52mario"
     else
-        rm -f "$ROOT/etc/apt/apt.conf.d/52mario"
+        rm -f "$ROOT/etc/apt/apt.conf.d/52mario" "$ROOT/etc/needrestart/conf.d/mario.conf"
     fi
 }
 
@@ -751,7 +778,7 @@ cmd_system_auto() {
 main() {
     local cmd=${1:-ensure}; shift || true
     case "$cmd" in
-        check|apply|start|channel|auto|status|ensure|system|system-start|system-auto|mariadb|mariadb-start) ;;
+        check|apply|start|channel|auto|status|ensure|system|system-start|system-auto|mariadb|mariadb-start|own-updates) ;;
         *) sed -n '3,33p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
     esac
     leave_sandbox "$cmd" "$@"
@@ -770,6 +797,7 @@ main() {
         system) cmd_system "$@" ;;
         system-start) cmd_system_start ;;
         system-auto) cmd_system_auto "$@" ;;
+        own-updates) own_mariadb_updates ;; # from the install steps, which hold the lock
         mariadb) cmd_system --only-mariadb ;;
         mariadb-start) cmd_system_start mariadb ;;
     esac

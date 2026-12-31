@@ -114,6 +114,12 @@ on bash -c 'kill -9 $(supervisorctl pid mario-copies-1)'
 is "$(workers 3)" 3 "a worker that dies is started again"
 is "$(on systemctl is-enabled supervisor)" enabled "and they come back with the server"
 
+step "A server that is there for MariaDB"
+is "$(on mariadb -N -e 'SELECT @@tmpdir, @@max_tmp_total_space_usage < 1e12')" "/var/tmp	1" "temporary files go to the disk, and cannot fill it"
+is "$(on bash -c 'cat /proc/$(supervisorctl pid mario-copies-1)/oom_score_adj; systemctl show supervisor -p OOMPolicy --value' | paste -sd' ' -)" "500 continue" "short of memory, a copy ends before MariaDB, and alone"
+is "$(on jq -c '.restart_needed' /var/lib/mario-tune/state.json)" "[]" "nothing waits for a restart after the installer"
+is "$(on bash -c 'grep -c "mariadb" /etc/apt/apt.conf.d/52mario /etc/needrestart/conf.d/mario.conf | cut -d: -f2 | paste -sd" " -')" "1 1" "Ubuntu's own updates leave MariaDB alone"
+
 step "What the panel asks root for"
 is "$(on bash -c 'cd / && echo "{\"memory\": 30, \"profile\": \"safe\"}" | sudo -u www-data sudo -n /usr/local/bin/mario tune configure >/dev/null 2>&1; mariadb -N -e "SELECT @@innodb_flush_log_at_trx_commit"')" 1 "MariaDB is set another way, without a restart"
 on bash -c 'cd / && echo "{\"memory\": null, \"profile\": \"fast\"}" | sudo -u www-data sudo -n /usr/local/bin/mario tune configure >/dev/null 2>&1'
@@ -139,6 +145,16 @@ is "$(on bash -c 'jq -r .status /var/lib/mario-update/state.json; mario version'
 is "$(curl -s --noproxy '*' --cacert "$WORK/ca.pem" --resolve "panel.example.com:443:$IP" -o /dev/null -w '%{http_code}' https://panel.example.com/up)" 200 "and the panel answers"
 is "$(workers 4)" 4 "the workers are still there"
 is "$(copy)" completed "and still make copies, on the database that was put back"
+
+step "A library of MariaDB is updated"
+mariadb_pid() { on systemctl show mariadb -p MainPID --value; }
+BEFORE=$(mariadb_pid)
+on mario update mariadb >/dev/null 2>&1
+is "$(mariadb_pid)" "$BEFORE" "with nothing new, MariaDB is not restarted"
+on bash -c 'lib=$(realpath $(grep -oE "/[^ ]*libssl[^ ]*" /proc/'"$BEFORE"'/maps | head -n1)); cp -p "$lib" "$lib.new"; mv "$lib.new" "$lib"'
+on mario update mariadb >/dev/null 2>&1
+[ "$(mariadb_pid)" != "$BEFORE" ] || fail "MariaDB still runs with the old library"
+is "$(on bash -c 'grep -c "\.so.*(deleted)" /proc/$(systemctl show mariadb -p MainPID --value)/maps; systemctl is-active mariadb; curl -s -o /dev/null -w "%{http_code}" -k --noproxy "*" --resolve panel.example.com:443:127.0.0.1 https://panel.example.com/up' | paste -sd' ' -)" "0 active 200" "with a new one, it starts again with it"
 
 step "MariaDB is updated"
 OLD=$(on bash -c "apt-cache madison mariadb-server | awk '{print \$3}' | sort -V | uniq | head -n1")

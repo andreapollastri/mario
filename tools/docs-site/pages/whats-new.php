@@ -3,13 +3,18 @@
 return [
     'path' => '/docs/whats-new/',
     'title' => 'What’s new',
-    'description' => 'What is in Mario 1.1 and 1.0: a MariaDB server with a panel and an API, access by address, copies that are tried, mirrors, anonymization, a monitor that finds N+1 queries, and a server that tunes and updates itself.',
+    'description' => 'What is in Mario 1.2, 1.1 and 1.0: a MariaDB server with a panel and an API, access by address, copies that are tried, mirrors, anonymization, a monitor that finds N+1 queries, and a server that tunes and updates itself.',
     'lead' => 'What came with each release. The full list is in <code>CHANGELOG.md</code>.',
-    'og' => ['title' => 'Mario {1.1}', 'kicker' => 'Docs · Start'],
+    'og' => ['title' => 'Mario {1.2}', 'kicker' => 'Docs · Start'],
     'body' => function () { ?>
 
-<h2 id="v1-1-2">1.1.2</h2>
+<h2 id="v1-2-0">1.2.0</h2>
 <div class="defs">
+  <dl><dt>The whole server works for MariaDB</dt><dd>When copies, imports and applications want the processor together, MariaDB comes first: it keeps more than 80% of its speed, where it kept half. Short of memory, a copy ends before it does. <a href="/docs/performance/#server">The rest of the server</a></dd></dl>
+  <dl><dt>Large sorts leave the memory alone</dt><dd>Sorts, temporary tables and new indexes work on the disk: Ubuntu keeps <code>/tmp</code> in memory, and one sort could take gigabytes of it. A query without an end stops before the disk is full. <a href="/docs/performance/#server">Temporary files</a></dd></dl>
+  <dl><dt>Fixes that count from the same night</dt><dd>When a library MariaDB uses is updated, or a setting waits for it, MariaDB restarts at night, between copies. Ubuntu’s own updates no longer restart it at any other hour. <a href="/docs/updates/#mariadb">Updates of MariaDB</a></dd></dl>
+  <dl><dt>A table is not closed for a day</dt><dd>An <code>ALTER</code> that waits for a table in use gives up after 5 minutes. Need more? <a href="/docs/performance/#own">Settings of your own</a>, which are now left alone in every case.</dd></dl>
+  <dl><dt>SSH in the checkup</dt><dd>It says when a password is enough to come in, and what to do. <a href="/docs/security/#you">Left to you</a></dd></dl>
   <dl><dt>The database domain says how to connect</dt><dd>Open it in a browser: the host ready to copy, the port, and a link to the guide. <a href="/docs/domains/#page">The page of the database</a></dd></dl>
 </div>
 

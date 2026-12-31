@@ -1,4 +1,4 @@
-# Mario 1.1.2 — the documentation
+# Mario 1.2.0 — the documentation
 
 Source: https://mario.web.ap.it/
 
@@ -912,7 +912,7 @@ URL: https://mario.web.ap.it/
 
 Turn an Ubuntu server into a MariaDB server you can hand out: databases and users by IP address, tested backups to S3 and SFTP, mirrors, anonymized copies, a monitor that finds N+1 queries, automatic tuning and updates. Open source.
 
-v1.1.2New: change values right in the rows of a table
+v1.2.0New: change values right in the rows of a table
  Your own MariaDBthat looks after itself.
 
  Mario turns an Ubuntu server into a database server you can hand out: databases and users from a clean panel or an API, open only to the addresses you list; copies that were tried, mirrors, data without the people in it; and a monitor that tells you which query to fix, and how.
@@ -1659,7 +1659,7 @@ abort_unless(
 
 URL: https://mario.web.ap.it/docs/performance/
 
-How Mario tunes MariaDB by itself: buffer pool, connections, redo log and disk settings from the memory, processors and disk of the server, a safe and a fast profile, and swap that grows and shrinks.
+How Mario tunes MariaDB by itself: buffer pool, connections, redo log and disk settings from the memory, processors and disk of the server, a safe and a fast profile, swap that grows and shrinks, and a server where MariaDB comes first.
 
 What it sets
 
@@ -1682,6 +1682,22 @@ ServerBuffer poolConnectionsRedo logSwap to begin with
  If memory runs short, MariaDB 11.8 gives some of the buffer pool back by itself, down to a floor, instead of being killed; the kernel is also told to end anything else before it.
 
 What can change while MariaDB runs changes at once. For the rest the page says that a restart is due and offers it — a few seconds, and never while a copy or a restore is running. Resize the server and Mario notices within two minutes.
+
+The rest of the server
+
+A server for a database is more than MariaDB. This is set around it, and the page shows it:
+
+WhatHow it isWhy
+Temporary files/var/tmp, up to half of the free diskUbuntu keeps /tmp in memory: sorting 1.4 million rows took 4.6 GB of it. On the disk it takes none, and a query without an end stops with an error before the disk is full.
+Processor and diskMariaDB first, copies lastWith four copies being compressed, MariaDB keeps more than 80% of its speed. Without the order it kept half.
+Short of memorya copy ends first, then the panel, MariaDB lastThe kernel has to choose something. A worker that ends is started again, and the others go on.
+Waiting for a table5 minutesAn ALTER that waits for a table keeps everybody else out of it. It gives up, instead of waiting for a day.
+After a long transactionthe disk is given backThe undo log is cut when it is larger than 1 GB, less on small disks.
+After a restart75% of the data in use comes back to memoryThe first minutes are not the slow ones.
+Networkfull speed after a pause, smaller packets where large ones are lostApplications keep their connections open, some of them through a VPN.
+LibrariesMariaDB starts again with the new ones at nightBetween copies, only when a library it uses has changed or a setting waits. It takes a few seconds.
+
+Measured on a server with 4 processors and 16 GB. Two things that are often advised are not there, because they made it slower: another memory allocator (jemalloc) and the pool of threads.
 
 Your choices
 
@@ -1710,12 +1726,14 @@ A swap file or partition of yours counts, and is never touched. In a container t
 
 Settings of your own
 
-Mario writes /etc/mysql/mariadb.conf.d/90-mario-tuning.cnf again at every change. Yours go in a file that comes after it, which wins and is never touched:
+Mario writes /etc/mysql/mariadb.conf.d/90-mario-tuning.cnf again at every change. Yours go in a file that comes after it, which wins and is never touched. Restart MariaDB after you write it; the page lists what is yours:
 
 /etc/mysql/mariadb.conf.d/99-local.cnf
 [mariadbd]
 innodb_ft_min_token_size = 2
 long_query_time = 0.5
+# An ALTER waits for a table for an hour, not for 5 minutes.
+lock_wait_timeout = 3600
 
 The rest is in the queries
 
@@ -1775,7 +1793,7 @@ Every night at 05:20, or with Check now, and for each database:
 AboutWhat it looks for
 StructureTables without a primary key; indexes that repeat another, or that nobody used in a week; keys of different types on the two sides of a relation; counters near the end of their type; tables on MyISAM; utf8 that cannot hold an emoji; space to take back
 DataPasswords and tokens in clear, or with MD5 and SHA-1
-AccessOpen to any address, or to a very wide network; without TLS; rights nobody uses; users not seen in 90 days; passwords older than a year, or that are easy to guess; accounts made outside Mario
+AccessOpen to any address, or to a very wide network; without TLS; rights nobody uses; users not seen in 90 days; passwords older than a year, or that are easy to guess; accounts made outside Mario; SSH that lets in with a password
 CopiesNone, or too old; only on this server; never tried
 
 Each problem has what was seen, what to do, and often the SQL. It goes away by itself when it is solved. Ignore it when it is on purpose. The same list is in the API, for a pipeline that wants to fail on it.
@@ -1886,6 +1904,8 @@ In front of a database
 
  The monitor tells you about injections, guesses and doors left open. More
 
+ The system: MariaDB cannot write in the system or see the homes, change the clock or make setuid files, and AppArmor keeps it in its own directories. A library with a fix is used from the same night. More
+
  Copies elsewhere, encrypted, that were tried. More
 
 The panel
@@ -1918,7 +1938,7 @@ A dump is a program in SQL. Uploaded and imported ones are read line by line, wi
 
 Left to you
 
- SSH: keys, not passwords; from your addresses only. Whoever is root there has everything.
+ SSH: keys, not passwords; from your addresses only. Whoever is root there has everything. The checkup tells you when a password is enough; Mario does not change it, because a mistake there leaves you out.
 
  Anywhere as an answer to “who can connect” only while you need it.
 
@@ -2040,7 +2060,7 @@ ChannelWhat it follows
 stableThe newest release
 betaThe head of main: sooner, and less tried
 
-An update never goes backwards. In order: the new build is fetched and checked; the panel’s own data is copied to /var/backups/mario (the newest five are kept); the panel goes in maintenance for a few seconds; the install steps run; MariaDB and the panel are asked whether they answer; each worker finishes its task and starts again with the new version. If anything fails, the previous build and its data come back, and you are told. Applications do not notice: MariaDB is not restarted.
+An update never goes backwards. In order: the new build is fetched and checked; the panel’s own data is copied to /var/backups/mario (the newest five are kept); the panel goes in maintenance for a few seconds; the install steps run; MariaDB and the panel are asked whether they answer; each worker finishes its task and starts again with the new version. If anything fails, the previous build and its data come back, and you are told. Applications do not notice: MariaDB is not restarted. When a new version brings a setting that needs it, the restart comes with the update of the server.
 
 MariaDB
 
@@ -2059,7 +2079,7 @@ sudo mario update mariadb
 
  If MariaDB does not start with those settings, they are taken away and it starts with the ones of the package. Monitor → Settings → Performance says so.
 
-Nothing is downloaded in the night when nothing is new: most nights there is no restart at all.
+MariaDB also restarts, at the same hour and between copies, when a library it uses was replaced — a fix in OpenSSL counts only from then — or when a setting waits for it. Nothing is downloaded in the night when nothing is new: most nights there is no restart at all.
 
 Ubuntu
 
@@ -2122,9 +2142,24 @@ Admins cannot delete themselves or change their own role, so a server always has
 
 URL: https://mario.web.ap.it/docs/whats-new/
 
-What is in Mario 1.1 and 1.0: a MariaDB server with a panel and an API, access by address, copies that are tried, mirrors, anonymization, a monitor that finds N+1 queries, and a server that tunes and updates itself.
+What is in Mario 1.2, 1.1 and 1.0: a MariaDB server with a panel and an API, access by address, copies that are tried, mirrors, anonymization, a monitor that finds N+1 queries, and a server that tunes and updates itself.
 
-1.1.2
+1.2.0
+
+ The whole server works for MariaDB
+When copies, imports and applications want the processor together, MariaDB comes first: it keeps more than 80% of its speed, where it kept half. Short of memory, a copy ends before it does. The rest of the server
+
+ Large sorts leave the memory alone
+Sorts, temporary tables and new indexes work on the disk: Ubuntu keeps /tmp in memory, and one sort could take gigabytes of it. A query without an end stops before the disk is full. Temporary files
+
+ Fixes that count from the same night
+When a library MariaDB uses is updated, or a setting waits for it, MariaDB restarts at night, between copies. Ubuntu’s own updates no longer restart it at any other hour. Updates of MariaDB
+
+ A table is not closed for a day
+An ALTER that waits for a table in use gives up after 5 minutes. Need more? Settings of your own, which are now left alone in every case.
+
+ SSH in the checkup
+It says when a password is enough to come in, and what to do. Left to you
 
  The database domain says how to connect
 Open it in a browser: the host ready to copy, the port, and a link to the guide. The page of the database
