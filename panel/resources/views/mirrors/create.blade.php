@@ -26,7 +26,8 @@
     </div>
     <div class="plan-step">
         <h3>3. When does it refresh?</h3>
-        @include('partials.rules', ['keeps' => 'Keep each version for'])
+        <p class="card-sub">Each time the mirror becomes what the source is at that moment. The version stays in its history too, to look at or to take back.</p>
+        @include('partials.rules', ['verb' => 'Refresh it', 'keeps' => 'and keep each version for', 'thing' => 'version'])
     </div>
     <div class="plan-step">
         <h3>4. Who reads it?</h3>

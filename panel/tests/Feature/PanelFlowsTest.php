@@ -147,6 +147,58 @@ class PanelFlowsTest extends TestCase
         $this->assertEqualsWithDelta(7, now()->diffInDays($backup->expires_at), 0.1);
     }
 
+    public function test_a_schedule_asks_what_its_frequency_needs(): void
+    {
+        $shop = $this->shop();
+        $save = fn (array ...$rules) => $this->put('/databases/mt_shop/plan', ['enabled' => '1', 'keep_local' => '1', 'rules' => $rules]);
+
+        // As the form sends them: a minute for every hour, a time for the others, and a number with its unit.
+        $save(
+            ['every' => 'hourly', 'minute' => '5', 'keep' => '12', 'unit' => 'hours'],
+            ['every' => '6h', 'at' => '02:30', 'keep' => '3', 'unit' => 'days'],
+            ['every' => 'weekly', 'at' => '04:00', 'day' => '7', 'keep' => '2', 'unit' => 'months'],
+            ['every' => '', 'keep' => '14', 'unit' => 'days'],
+        )->assertSessionHasNoErrors();
+        $this->assertSame([
+            ['every' => 'hourly', 'at' => '00:05', 'keep_days' => 1, 'keep_hours' => 12],
+            ['every' => '6h', 'at' => '02:30', 'keep_days' => 3],
+            ['every' => 'weekly', 'at' => '04:00', 'day' => 7, 'keep_days' => 60],
+        ], $shop->fresh()->plan->rules);
+
+        $save(['every' => 'hourly', 'minute' => '75', 'keep' => '12', 'unit' => 'hours'])->assertSessionHasErrors('rules.0.minute');
+        $save(['every' => 'daily', 'at' => '03:00', 'keep' => '', 'unit' => 'days'])->assertSessionHasErrors('rules.0.keep_days');
+        $save(['every' => 'daily', 'at' => '03:00', 'keep' => '200', 'unit' => 'months'])->assertSessionHasErrors('rules.0.keep_days');
+
+        // What was typed is still there, in the unit it was typed in.
+        $this->from('/databases/mt_shop/backups')->followingRedirects()->put('/databases/mt_shop/plan', ['enabled' => '1', 'rules' => [['every' => 'daily', 'at' => '03:00', 'keep' => '200', 'unit' => 'months']]])
+            ->assertOk()->assertSee('from 1 hour to 10 years')->assertSee('value="200"', false)->assertSee('<option value="months" selected>', false);
+
+        // Twelve hours are twelve hours, not a day.
+        $this->travelTo(now()->startOfHour()->addMinutes(6));
+        $save(['every' => 'hourly', 'minute' => '5', 'keep' => '12', 'unit' => 'hours']);
+        $shop->fresh()->plan->forceFill(['last_due_at' => now()->subHour()])->save();
+        $this->artisan('mario:tasks')->assertSuccessful();
+        $this->assertEqualsWithDelta(12, now()->diffInHours(Backup::query()->sole()->expires_at), 0.1);
+    }
+
+    public function test_how_long_a_copy_is_kept_has_a_unit(): void
+    {
+        $shop = $this->shop();
+        $store = Connection::create(['name' => 'Storage box', 'provider' => 'sftp', 'endpoint' => 'sftp://example.org']);
+        $plan = ['enabled' => '1', 'connection_id' => $store->id, 'rules' => [['every' => 'daily', 'at' => '03:00', 'keep' => '7', 'unit' => 'days']]];
+
+        $this->put('/databases/mt_shop/plan', $plan + ['remote_keep' => '3', 'remote_keep_unit' => 'months'])->assertSessionHasNoErrors();
+        $this->assertSame(90, $shop->fresh()->plan->remote_keep_days);
+        $this->get('/databases/mt_shop/backups')->assertOk()->assertSee('name="remote_keep" value="3"', false);
+        $this->put('/databases/mt_shop/plan', $plan + ['remote_keep' => '', 'remote_keep_unit' => 'months'])->assertSessionHasNoErrors();
+        $this->assertNull($shop->fresh()->plan->remote_keep_days);
+        $this->put('/databases/mt_shop/plan', $plan + ['remote_keep' => '200', 'remote_keep_unit' => 'months'])->assertSessionHasErrors('remote_keep');
+
+        $this->post('/databases/mt_shop/backups', ['keep' => '2', 'keep_unit' => 'weeks'])->assertSessionHasNoErrors();
+        $this->lastTask();
+        $this->assertEqualsWithDelta(14, now()->diffInDays(Backup::query()->sole()->expires_at), 0.1);
+    }
+
     public function test_deleting_a_database_keeps_a_last_copy(): void
     {
         $this->shop();
@@ -217,6 +269,7 @@ class PanelFlowsTest extends TestCase
 
         $this->assertSame('mt_shop', Database::query()->where('name', 'mt_copy')->sole()->mirror->sourceLabel());
         $this->get('/mirrors')->assertOk()->assertSee('mt_copy')->assertSee('Up to date')->assertSee('1 version');
+        $this->get('/databases/mt_copy/mirror')->assertOk()->assertSee('Every day at 05:00, kept for 14 days')->assertSee('and keep each version for');
     }
 
     public function test_a_mirror_of_another_server(): void

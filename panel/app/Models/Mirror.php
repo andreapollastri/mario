@@ -19,7 +19,7 @@ use Illuminate\Support\Carbon;
  * @property int|null $connection_id
  * @property string|null $remote_database
  * @property bool $anonymize
- * @property list<array{every: string, at: string, day?: int, keep_days: int}> $rules
+ * @property list<array{every: string, at: string, day?: int, keep_days: int, keep_hours?: int}> $rules
  * @property bool $enabled
  * @property Carbon|null $last_due_at
  * @property string $status

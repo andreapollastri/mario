@@ -1502,15 +1502,6 @@ details.log summary { margin: 0.75rem 0 0.5rem; font-size: 0.875rem; color: var(
 }
 /* door:end */
 
-/* The rules of a schedule are a small table. */
-.rules td { vertical-align: middle; padding: 0.35rem 0.75rem 0.35rem 0; border-bottom: 0; }
-.rules th { padding: 0.35rem 0.75rem 0.35rem 0; border-bottom: 0; }
-.rules tbody tr:hover { background: none; }
-.rules tr:not(:has(option[value="weekly"]:checked)) .rule-day { visibility: hidden; }
-.rules tr:has(td:first-child option[value=""]:checked) td:not(:first-child) { opacity: 0.35; }
-.rules select, .rules input[type="time"] { min-width: 8rem; }
-.rules .input-group { max-width: 9rem; }
-
 /* Settings: the sections on the left, the page on the right; on small screens, a row on top. */
 .settings-shell { margin-top: 0.75rem; display: grid; grid-template-columns: 14.5rem minmax(0, 1fr); gap: 2rem; align-items: start; }
 .settings-nav { position: sticky; top: 5rem; display: grid; gap: 0.1rem; }
@@ -1790,9 +1781,9 @@ details.log summary { margin: 0.75rem 0 0.5rem; font-size: 0.875rem; color: var(
 
 /* On a phone a table scrolls sideways: its cells keep a width words fit in. */
 @media (max-width: 640px) {
-  .table-wrap table:not(.grid):not(.rules) td:first-child { min-width: 9.5rem; }
-  .table-wrap table:not(.grid):not(.rules) td { overflow-wrap: break-word; word-break: normal; }
-  .table-wrap table:not(.grid):not(.rules) td select { min-width: 10rem; }
+  .table-wrap table:not(.grid) td:first-child { min-width: 9.5rem; }
+  .table-wrap table:not(.grid) td { overflow-wrap: break-word; word-break: normal; }
+  .table-wrap table:not(.grid) td select { min-width: 10rem; }
 }
 
 /* --- Monitor --- */
@@ -1978,10 +1969,22 @@ a.stat-tile:hover { border-color: var(--faint); }
 .plan-step .form-grid { max-width: none; }
 .plan-step .check, .fold .check { font-weight: 500; }
 .plan-step .check small, .fold .check small { font-weight: 400; }
-.rules { max-width: 46rem; }
-.rules td:last-child { padding-right: 0; text-align: right; }
-.rules:not(:has(option[value="weekly"]:checked)) :is(th,td):nth-child(3) { display: none; }
-.rules select { width: 100%; }
+.rules { display: grid; gap: 0.6rem; max-width: 68rem; }
+.rule { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 0 0.6rem; padding: 0.7rem 0.85rem; border: 1px solid var(--line); border-radius: var(--radius-sm); }
+.rule-line { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.6rem; }
+.rule-part { display: inline-flex; align-items: center; gap: 0.5rem; font-size: 0.9rem; }
+.rule-part select, .rule-part input { width: auto; }
+.rule-part input[type="number"] { width: 4.75rem; }
+.rule > .btn { margin-top: 0.15rem; }
+.rule-says { grid-column: 1 / -1; margin: 0.55rem 0 0; color: var(--muted); font-size: 0.8125rem; }
+.rule-says.is-short { color: var(--warn); }
+/* Of each frequency, only what it needs: every hour a minute, every week a day. */
+.rule:has([data-every] option[value="hourly"]:checked) .rule-time,
+.rule:not(:has([data-every] option[value="hourly"]:checked)) .rule-minute,
+.rule:not(:has([data-every] option[value="weekly"]:checked)) .rule-day,
+.rule:has([data-every] :is(option[value="6h"], option[value="12h"]):checked) .rule-at,
+.rule:not(:has([data-every] :is(option[value="6h"], option[value="12h"]):checked)) .rule-from,
+.rule:has([data-every] option[value=""]:checked) :is(.rule-time, .rule-minute, .rule-day, .rule-keep) { display: none; }
 .rules-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem; margin-top: 0.75rem; }
 .rules-foot .field-hint { margin: 0; }
 
@@ -2041,14 +2044,6 @@ a.stat-tile:hover { border-color: var(--faint); }
   .transfer-choices { grid-template-columns: 1fr; }
   .transfer-choices a { padding: 0.8rem 1rem; }
   .transfer-choices a + a { border: 0; border-top: 1px solid var(--line); }
-  .rules, .rules tbody { display: block; min-width: 0; }
-  .rules thead { display: none; }
-  .rules tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.65rem; margin-bottom: 0.8rem; align-items: end; }
-  .rules tr[hidden] { display: none; }
-  .rules tr + tr { border-top: 1px solid var(--line); padding-top: 0.8rem; }
-  .rules td { display: block; padding: 0; min-width: 0; }
-  .rules td[data-label]::before { content: attr(data-label); display: block; margin-bottom: 0.25rem; font-size: 0.8rem; font-weight: 500; }
-  .rules tr:not(:has(option[value="weekly"]:checked)) td:nth-child(3) { display: none; }
-  .rules select, .rules input[type="time"] { min-width: 0; width: 100%; }
-  .rules .input-group { max-width: none; }
+  .rule-line { align-items: flex-start; flex-direction: column; }
+  .rule-keep { flex-wrap: wrap; }
 }

@@ -47,7 +47,7 @@ class Mirrors
             'enabled' => true,
             'last_due_at' => now(),
         ]);
-        $this->tasks->refresh($database->refresh(), (int) ($rules[0]['keep_days'] ?? 14), $actor);
+        $this->tasks->refresh($database->refresh(), RuleSchedule::keepHours($rules[0]), $actor);
 
         return $database;
     }

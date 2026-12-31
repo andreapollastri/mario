@@ -34,7 +34,7 @@ class BackupNavigationTest extends TestCase
         $this->get('/backups/destinations')->assertOk()->assertSee('provider=aws')->assertSee('provider=sftp');
         $this->get('/databases/shop/backups')->assertOk()
             ->assertSeeInOrder(['No schedule', 'When?', 'Where else?', 'Does it restore?', 'Save the schedule', 'No copies yet'])
-            ->assertSee('Every 6 hours')->assertSee('provider=sftp');
+            ->assertSee('every 6 hours')->assertSee('provider=sftp');
         $this->get('/connections/new?provider=aws')->assertOk()->assertSee('Johnny / Garage');
         $this->get('/connections/new?provider=sftp')->assertOk()->assertSee('SFTP server');
     }

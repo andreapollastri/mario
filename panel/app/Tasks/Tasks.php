@@ -41,11 +41,11 @@ class Tasks
         return $this->start('backup', $database, ['kind' => 'manual', 'note' => 'Last copy, before the database was deleted', 'drop' => true], $user);
     }
 
-    public function scheduledBackup(BackupPlan $plan, int $keepDays): Task
+    public function scheduledBackup(BackupPlan $plan, int $keepHours): Task
     {
         return $this->start('backup', $plan->database, [
             'kind' => 'scheduled',
-            'keep_days' => $keepDays,
+            'keep_hours' => $keepHours,
             'verify' => $plan->verify,
             'connection_id' => $plan->connection_id,
             'remote_keep_days' => $plan->remote_keep_days,
@@ -97,9 +97,9 @@ class Tasks
         return $this->transfer($sync->direction, $sync->database, $sync->remote, ['remote_database' => $sync->remote_database, 'anonymize' => $sync->anonymize, 'tables_only' => $sync->tables_only], $user, $sync);
     }
 
-    public function refresh(Database $mirror, int $keepDays, ?User $user = null, bool $accept = false): Task
+    public function refresh(Database $mirror, int $keepHours, ?User $user = null, bool $accept = false): Task
     {
-        return $this->start('mirror', $mirror, ['keep_days' => $keepDays, 'accept' => $accept], $user);
+        return $this->start('mirror', $mirror, ['keep_hours' => $keepHours, 'accept' => $accept], $user);
     }
 
     /** @param  array{seconds: int, reconnect: bool, scheduled: bool}  $input */

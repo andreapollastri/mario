@@ -2,6 +2,25 @@
 
 All notable changes to Mario. Versions follow the release tags; servers on the stable channel install them at night.
 
+## 1.2.1
+
+When a mirror refreshes, when a backup is made, and how long each version stays: now the page says it.
+
+### Schedules
+
+- A frequency reads as a sentence: *Refresh it every day at 04:00 and keep each version for 14 days*. It asks only what it needs. Every hour, that is a minute: before it asked for a time, and `04:00` meant nothing there.
+- Below each one, what comes of it: at what times it runs, how far back you can go, and how many versions or copies that makes. Every hour for 7 days is 168 whole copies: now you see it before you save.
+- Keep them for **hours, days, weeks or months**. It was always days: too long for every hour, and a sum to do for every week. *Keep it there for*, of a destination, and *Keep it for*, of a backup by hand, have a unit too.
+- A new frequency suggests a time to keep that suits it. Before, the `7` you saw in the field was only an example, and saving without typing it was an error.
+- It warns when a copy would go before the next one comes, and says what time it is where you are, if the server lives by another time zone.
+- The page of a mirror says how often it refreshes and how long its versions stay, without opening the form.
+- Transfers that repeat say from when the time counts: with *Every day*, each day at about the time they were started.
+
+### API
+
+- `keep_hours` in the rules of backups and mirrors, instead of `keep_days`, to count in hours. `keep_days` is still there in every answer: nothing changes for who uses it.
+- Fixed in the reference: without `remote_keep_days`, the copies at the destination stay until somebody deletes them.
+
 ## 1.2.0
 
 The whole server works for MariaDB: memory, processor, disk, the kernel and the nights. And the domain of the database says how to connect.

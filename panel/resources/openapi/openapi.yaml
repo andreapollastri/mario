@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Mario API
-  version: 1.2.0
+  version: 1.2.1
   description: |
     JSON API of the Mario panel: MariaDB databases, their users and the addresses they accept, copies
     and restores, mirrors, transfers, the data itself, and the accounts of the panel.
@@ -183,12 +183,14 @@ components:
         database: { type: string }
     Rule:
       type: object
-      required: [every, keep_days]
+      required: [every]
+      description: 'It needs keep_days or keep_hours'
       properties:
         every: { type: string, enum: [hourly, 6h, 12h, daily, weekly] }
-        at: { type: string, example: '04:00' }
+        at: { type: string, example: '04:00', description: 'The first time of the day for every 6 and 12 hours; for every hour, only the minutes count' }
         day: { type: integer, minimum: 1, maximum: 7, description: 'Weekly: 1 is Monday' }
-        keep_days: { type: integer, minimum: 1, maximum: 3650 }
+        keep_days: { type: integer, minimum: 1, maximum: 3650, description: 'Always there when read; with keep_hours, those hours rounded up to days' }
+        keep_hours: { type: integer, minimum: 1, maximum: 87600, description: 'Instead of keep_days, to count in hours: 12, or 36. Read back only when they are not whole days' }
     BackupPlan:
       type: object
       properties:
@@ -196,7 +198,7 @@ components:
         rules: { type: array, maxItems: 6, items: { $ref: '#/components/schemas/Rule' } }
         verify: { type: boolean, description: Restore each copy in a throwaway database to prove it works }
         connection_id: { type: integer, nullable: true, description: An S3 or SFTP connection (admins) }
-        remote_keep_days: { type: integer, nullable: true, description: 'Left out, as long as the rule says' }
+        remote_keep_days: { type: integer, nullable: true, description: 'Left out, until somebody deletes it' }
         keep_local: { type: boolean, description: Also keep the copy on this server }
         next_run_at: { type: string, format: date-time, nullable: true, readOnly: true }
     Backup:

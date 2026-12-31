@@ -162,7 +162,7 @@ class QueueTest extends TestCase
         $plan = new BackupPlan(['rules' => [['every' => 'daily', 'at' => now()->addHours(12)->format('H:i'), 'keep_days' => 7]], 'enabled' => true]);
         $plan->database()->associate($shop)->save();
 
-        $first = app(Tasks::class)->scheduledBackup($plan, 7);
+        $first = app(Tasks::class)->scheduledBackup($plan, 7 * 24);
         app(Runner::class)->run($first);
         $this->assertSame(Task::FAILED, $first->refresh()->status);
         $this->assertStringContainsString('Mario tries again at', (string) $first->message);

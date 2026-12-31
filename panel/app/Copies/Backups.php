@@ -11,6 +11,7 @@ use App\Models\Backup;
 use App\Models\Connection;
 use App\Models\Database;
 use App\Models\User;
+use App\Support\Retention;
 use App\Tasks\Progress;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
@@ -28,7 +29,7 @@ class Backups
     ) {}
 
     /**
-     * @param  array{kind: string, keep_days?: ?int, note?: ?string, user?: ?User}  $options
+     * @param  array{kind: string, keep_days?: ?int, keep_hours?: ?int, note?: ?string, user?: ?User}  $options
      */
     public function make(Database $database, Endpoint $source, array $options, ?Anonymizer $anonymizer, Progress $progress): Backup
     {
@@ -42,10 +43,10 @@ class Backups
         return $this->record($database, $path, $file, $options + ['anonymized' => $anonymizer !== null]);
     }
 
-    /** @param  array{kind: string, keep_days?: ?int, note?: ?string, user?: ?User, anonymized?: bool}  $options */
+    /** @param  array{kind: string, keep_days?: ?int, keep_hours?: ?int, note?: ?string, user?: ?User, anonymized?: bool}  $options */
     public function record(Database $database, string $path, DumpFile $file, array $options): Backup
     {
-        $days = $options['keep_days'] ?? null;
+        $hours = $options['keep_hours'] ?? (isset($options['keep_days']) ? (int) $options['keep_days'] * 24 : null);
 
         return Backup::query()->create([
             'database_id' => $database->id,
@@ -58,7 +59,7 @@ class Backups
             'manifest' => $file->manifest === [] ? null : $file->manifest,
             'note' => $options['note'] ?? null,
             'anonymized' => $options['anonymized'] ?? false,
-            'expires_at' => $days === null ? null : Carbon::now()->addDays((int) $days),
+            'expires_at' => $hours === null ? null : Retention::until((int) $hours),
             'created_by' => ($options['user'] ?? null)?->id,
         ]);
     }

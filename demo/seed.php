@@ -188,14 +188,14 @@ for ($day = 5; $day >= 0; $day--) {
             continue;
         }
         Carbon::setTestNow($moment);
-        $task = $database === $shop ? $tasks->scheduledBackup($plan->fresh()->setRelation('database', $shop), $keep) : $tasks->backup($database, null, ['kind' => 'scheduled', 'keep_days' => $keep]);
+        $task = $database === $shop ? $tasks->scheduledBackup($plan->fresh()->setRelation('database', $shop), $keep * 24) : $tasks->backup($database, null, ['kind' => 'scheduled', 'keep_days' => $keep]);
         if ($task->status !== Task::COMPLETED) {
             $say("{$database->name}: {$task->message}");
         }
     }
     if ($day < 3 && $today->copy()->subDays($day)->setTime(5, 0)->lt($today)) {
         Carbon::setTestNow($today->copy()->subDays($day)->setTime(5, 0));
-        $say('mirror: '.$tasks->refresh($mirrorDatabase->fresh(), 14)->message);
+        $say('mirror: '.$tasks->refresh($mirrorDatabase->fresh(), 14 * 24)->message);
     }
 }
 Carbon::setTestNow();

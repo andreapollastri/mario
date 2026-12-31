@@ -5,6 +5,7 @@ namespace App\Copies;
 use App\Models\BackupPlan;
 use App\Models\Connection;
 use App\Models\Database;
+use App\Support\Retention;
 use App\Support\RuleSchedule;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -21,10 +22,10 @@ final class PlanInput
             'enabled' => ['nullable', 'boolean'],
             'verify' => ['nullable', 'boolean'],
             'connection_id' => ['nullable', 'integer', Rule::exists('connections', 'id')->whereNotIn('provider', ['mariadb', 'mysql'])],
-            'remote_keep_days' => ['nullable', 'integer', 'min:1', 'max:3650'],
             'keep_local' => ['nullable', 'boolean'],
         ], ['connection_id.exists' => 'Pick an S3 or SFTP destination.']);
 
+        $remoteKeep = Retention::days($request, 'remote_keep');
         $rules = RuleSchedule::fromRequest($request);
         $enabled = $request->boolean('enabled', true);
         if ($rules === [] && $enabled) {
@@ -43,7 +44,7 @@ final class PlanInput
             'enabled' => $enabled,
             'verify' => $request->boolean('verify'),
             'connection_id' => $connection,
-            'remote_keep_days' => $connection === null ? null : ($data['remote_keep_days'] ?? null),
+            'remote_keep_days' => $connection === null ? null : $remoteKeep,
             'keep_local' => $connection === null || $request->boolean('keep_local', true),
         ])->save();
 

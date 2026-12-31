@@ -43,7 +43,7 @@
         </div>
         @unless ($import)<label class="checkbox-inline"><input type="checkbox" name="anonymize" value="1" @checked($sync->anonymize)> Replace personal data</label>@endunless
         <label class="checkbox-inline"><input type="checkbox" name="tables_only" value="1" @checked($sync->tables_only)> Tables only, without views, routines, triggers and events</label>
-        <div class="form-actions"><button type="submit" class="btn btn-sm btn-primary">Save</button><span class="muted text-sm">The next run comes one interval from now.</span></div>
+        <div class="form-actions"><button type="submit" class="btn btn-sm btn-primary">Save</button><span class="muted text-sm">The time counts from when you save: with “Every day”, it runs each day at about that time.</span></div>
     </form>
     @endunless
 </article>

@@ -29,18 +29,18 @@ return [
 <ol>
   <li>As an admin, open <strong>Backups → Destinations</strong>, choose <strong>Add an S3 bucket</strong> or <strong>Add an SFTP server</strong>, and fill in the form. Mario tries it at once. Skip this step if the destination is already there.</li>
   <li>In <strong>Backups → Databases</strong>, choose <strong>Set a schedule</strong> next to <code>shop</code>. It opens the <em>Backups</em> tab of the database.</li>
-  <li><strong>1. When?</strong> Choose <em>Every 6 hours</em>, <code>00:15</code>, and keep it here for 7 days. It runs at 00:15, 06:15, 12:15 and 18:15, in the time zone shown on the form.</li>
+  <li><strong>1. When?</strong> Copy it <em>every 6 hours</em> starting at <code>00:15</code>, and keep it here for 7 days. The form says what comes of it: at 00:15, 06:15, 12:15 and 18:15, with about 28 copies kept.</li>
   <li><strong>2. Where else?</strong> Choose the destination and keep it there for 30 days. Untick <em>Keep it on this server too</em> if you do not want a copy here.</li>
   <li><strong>3. Does it restore?</strong> Tick <em>Try every scheduled copy</em>, then <strong>Save the schedule</strong>.</li>
 </ol>
 <p>The card at the top of the tab then says when the last copy was made, when the next one comes and where it goes. The managers of a database can change when it is copied; admins choose the destination.</p>
-<p>Up to six <strong>rules</strong> for each database, each with its own retention. When two fall together, one copy is made and kept for the longer time.</p>
-<?= table(['How often', 'At', 'Keep each copy'], [
-    ['Every 6 hours', '00:15', '3 days'],
-    ['Every day', '03:00', '30 days'],
-    ['Every week', 'Sunday, 04:00', '365 days'],
+<p>Up to six <strong>frequencies</strong> for each database, each with its own time to keep: hours, days, weeks or months. When two fall together, one copy is made and kept for the longer time.</p>
+<?= table(['How often', 'When', 'Keep each copy', 'Copies kept'], [
+    ['Every 6 hours', 'Starting at 00:15', '3 days', 'About 12'],
+    ['Every day', 'At 03:00', '30 days', 'About 30'],
+    ['Every week', 'On Sunday at 04:00', '365 days', 'About 52'],
 ]) ?>
-<p>Also every hour and every 12 hours. Times use the time zone displayed on the schedule. The database keeps working while it is copied: the copy is taken in one transaction, consistent across the tables, with views, routines, triggers and events.</p>
+<p>Also every 12 hours, and every hour, at the minute you choose. If a copy would go before the next one comes, the form warns you. Times use the time zone displayed on the schedule. The database keeps working while it is copied: the copy is taken in one transaction, consistent across the tables, with views, routines, triggers and events.</p>
 <p><strong>Back up now</strong> makes one on the spot, with a note, kept until you delete it or for as long as you say; it can leave personal data out. A copy you want to keep whatever the schedule says can be <strong>kept</strong> from its page.</p>
 
 <h2 id="elsewhere">Elsewhere: S3 and SFTP</h2>

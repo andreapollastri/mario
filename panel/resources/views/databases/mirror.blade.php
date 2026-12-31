@@ -40,6 +40,7 @@
         <dl class="kv">
             <dt>Shows the source as it was</dt><dd>{{ $mirror->refreshed_at ? $mirror->refreshed_at->diffForHumans().', on '.$mirror->refreshed_at->timezone($zone)->format('M j, Y H:i') : 'It is not filled yet' }}</dd>
             <dt>Last refresh</dt><dd>@if ($mirror->status === 'failed')<span class="field-error">{{ $mirror->message }}</span> <span class="cell-sub">The mirror still has what it had before.</span>@else{{ $mirror->message ?? '—' }}@endif</dd>
+            @if ($mirror->enabled)<dt>Refreshes</dt><dd>{{ ucfirst(implode('; ', array_map(RuleSchedule::describeKept(...), $mirror->rules))) }}</dd>@endif
             <dt>Next refresh</dt><dd>@if ($next = $mirror->next()){{ $next->diffForHumans() }}, on {{ $next->timezone($zone)->format('M j, H:i') }}@elseif ($mirror->frozen())When you decide what to do @else Only by hand: its schedule is off @endif</dd>
         </dl>
     </section>
@@ -55,7 +56,7 @@
         @csrf @method('PUT')
         <h2>Schedule</h2>
         <label class="check"><input type="checkbox" name="enabled" value="1" @checked(old('enabled', $mirror->enabled))><span>Refresh it on a schedule<small>Off, it is refreshed only when somebody presses “Refresh now”.</small></span></label>
-        <div class="plan-step" data-when-enabled>@include('partials.rules', ['rules' => $mirror->rules, 'keeps' => 'Keep each version for'])</div>
+        <div class="plan-step" data-when-enabled>@include('partials.rules', ['rules' => $mirror->rules, 'verb' => 'Refresh it', 'keeps' => 'and keep each version for', 'thing' => 'version', 'saved' => true])</div>
         <div class="plan-step"><label class="check"><input type="checkbox" name="anonymize" value="1" @checked(old('anonymize', $mirror->anonymize))><span>Replace personal data<small>{{ $mirror->source ? 'As the Anonymization tab of '.$mirror->source->name.' says.' : 'As the Anonymization tab of this mirror says.' }} It counts from the next refresh: the versions already in the history stay as they are.</small></span></label></div>
         <div class="form-actions"><button type="submit" class="btn btn-primary">Save</button></div>
     </form>
@@ -79,7 +80,10 @@
         @csrf
         <h2>New mirror of {{ $database->name }}</h2>
         <div class="field"><label for="mirror-name">Name of the mirror</label><input type="text" id="mirror-name" name="name" value="{{ old('name', Str::limit($database->name, 56, '').'_mirror') }}" class="input-mono" maxlength="63" required autocomplete="off" autocapitalize="none" spellcheck="false">@error('name') <p class="field-error">{{ $message }}</p> @enderror</div>
-        <div class="plan-step"><h3>When does it refresh?</h3>@include('partials.rules', ['rules' => Mirror::DEFAULT_RULES, 'keeps' => 'Keep each version for'])</div>
+        <div class="plan-step"><h3>When does it refresh?</h3>
+            <p class="card-sub">Each time the mirror becomes what the source is at that moment. The version stays in its history too, to look at or to take back.</p>
+            @include('partials.rules', ['rules' => Mirror::DEFAULT_RULES, 'verb' => 'Refresh it', 'keeps' => 'and keep each version for', 'thing' => 'version'])
+        </div>
         <div class="plan-step"><label class="check"><input type="checkbox" name="anonymize" value="1" @checked(old('anonymize'))><span>Replace personal data<small>Names, emails and the rest become invented ones, as the <a href="{{ route('anonymization.show', $database) }}">Anonymization tab</a> says.</small></span></label></div>
         <div class="form-actions"><button type="submit" class="btn btn-primary">Create and fill it</button></div>
     </form>

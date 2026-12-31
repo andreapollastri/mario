@@ -10,6 +10,7 @@ use App\Models\Connection;
 use App\Models\Database;
 use App\Models\Mirror;
 use App\Models\Task;
+use App\Support\RuleSchedule;
 use App\Tasks\Tasks;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -92,7 +93,7 @@ class MirrorController extends Controller
     public function run(Request $request, Database $database): RedirectResponse
     {
         $mirror = $database->mirror ?? abort(404);
-        $this->tasks->refresh($database, (int) ($mirror->rules[0]['keep_days'] ?? 14), $request->user());
+        $this->tasks->refresh($database, RuleSchedule::keepHours($mirror->rules[0] ?? []), $request->user());
 
         return back()->with('status', 'The mirror is being refreshed.');
     }
@@ -102,7 +103,7 @@ class MirrorController extends Controller
     {
         $mirror = $database->mirror ?? abort(404);
         abort_unless($mirror->frozen(), 422, 'This mirror is not frozen.');
-        $this->tasks->refresh($database, (int) ($mirror->rules[0]['keep_days'] ?? 14), $request->user(), accept: true);
+        $this->tasks->refresh($database, RuleSchedule::keepHours($mirror->rules[0] ?? []), $request->user(), accept: true);
 
         return back()->with('status', 'The mirror takes what the source holds now.');
     }

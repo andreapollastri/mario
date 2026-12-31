@@ -243,6 +243,7 @@ function shot_url(string $name): string
         '/^structure$/' => '/databases/shop/tables/orders/structure',
         '/^(diagram|sql|access|connect|backups|anonymization)$/' => '/databases/shop/'.$name,
         '/^mirror$/' => '/databases/shop_dev/mirror',
+        '/^mirror-new$/' => '/databases/shop/mirror',
         '/^problems.*$/' => '/databases/shop/monitor',
         '/^recording$/' => '/databases/shop/monitor/recordings/1',
         '/^limits$/' => '/databases/shop/monitor/limits',

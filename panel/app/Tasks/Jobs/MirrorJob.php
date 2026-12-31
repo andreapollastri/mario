@@ -20,6 +20,7 @@ use App\Models\Task;
 use App\Notify\Alert;
 use App\Notify\Notifier;
 use App\Support\Format;
+use App\Support\RuleSchedule;
 use App\Tasks\Job;
 use App\Tasks\Progress;
 use Throwable;
@@ -29,7 +30,7 @@ use Throwable;
  * RENAME TABLE, so whoever reads the mirror never finds it half-loaded; the copy stays, as history.
  *
  * If the source lost a good part of its tables or rows since the last run, the mirror freezes: it keeps
- * the old contents, and its copies stop expiring, until somebody has looked. Input: keep_days, accept.
+ * the old contents, and its copies stop expiring, until somebody has looked. Input: keep_hours, accept.
  */
 class MirrorJob implements Job
 {
@@ -72,7 +73,7 @@ class MirrorJob implements Job
 
         $previous = $database->backups()->where('kind', 'mirror')->latest('id')->first();
         $backup = $this->backups->make($database, $source, [
-            'kind' => 'mirror', 'keep_days' => $task->input['keep_days'] ?? 14, 'note' => 'From '.$mirror->sourceLabel(), 'user' => $task->user,
+            'kind' => 'mirror', 'keep_hours' => RuleSchedule::keepHours($task->input ?? []), 'note' => 'From '.$mirror->sourceLabel(), 'user' => $task->user,
         ], $anonymizer, $progress);
         $task->forceFill(['output' => ['backup_id' => $backup->id]])->save();
 

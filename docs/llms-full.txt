@@ -1,4 +1,4 @@
-# Mario 1.2.0 — the documentation
+# Mario 1.2.1 — the documentation
 
 Source: https://mario.web.ap.it/
 
@@ -293,7 +293,7 @@ For example, to send a copy of shop to an S3 bucket every six hours and keep it 
 
  In Backups → Databases, choose Set a schedule next to shop. It opens the Backups tab of the database.
 
- 1. When? Choose Every 6 hours, 00:15, and keep it here for 7 days. It runs at 00:15, 06:15, 12:15 and 18:15, in the time zone shown on the form.
+ 1. When? Copy it every 6 hours starting at 00:15, and keep it here for 7 days. The form says what comes of it: at 00:15, 06:15, 12:15 and 18:15, with about 28 copies kept.
 
  2. Where else? Choose the destination and keep it there for 30 days. Untick Keep it on this server too if you do not want a copy here.
 
@@ -301,14 +301,14 @@ For example, to send a copy of shop to an S3 bucket every six hours and keep it 
 
 The card at the top of the tab then says when the last copy was made, when the next one comes and where it goes. The managers of a database can change when it is copied; admins choose the destination.
 
-Up to six rules for each database, each with its own retention. When two fall together, one copy is made and kept for the longer time.
+Up to six frequencies for each database, each with its own time to keep: hours, days, weeks or months. When two fall together, one copy is made and kept for the longer time.
 
-How oftenAtKeep each copy
-Every 6 hours00:153 days
-Every day03:0030 days
-Every weekSunday, 04:00365 days
+How oftenWhenKeep each copyCopies kept
+Every 6 hoursStarting at 00:153 daysAbout 12
+Every dayAt 03:0030 daysAbout 30
+Every weekOn Sunday at 04:00365 daysAbout 52
 
-Also every hour and every 12 hours. Times use the time zone displayed on the schedule. The database keeps working while it is copied: the copy is taken in one transaction, consistent across the tables, with views, routines, triggers and events.
+Also every 12 hours, and every hour, at the minute you choose. If a copy would go before the next one comes, the form warns you. Times use the time zone displayed on the schedule. The database keeps working while it is copied: the copy is taken in one transaction, consistent across the tables, with views, routines, triggers and events.
 
 Back up now makes one on the spot, with a note, kept until you delete it or for as long as you say; it can leave personal data out. A copy you want to keep whatever the schedule says can be kept from its page.
 
@@ -912,7 +912,7 @@ URL: https://mario.web.ap.it/
 
 Turn an Ubuntu server into a MariaDB server you can hand out: databases and users by IP address, tested backups to S3 and SFTP, mirrors, anonymized copies, a monitor that finds N+1 queries, automatic tuning and updates. Open source.
 
-v1.2.0New: change values right in the rows of a table
+v1.2.1New: change values right in the rows of a table
  Your own MariaDBthat looks after itself.
 
  Mario turns an Ubuntu server into a database server you can hand out: databases and users from a clean panel or an API, open only to the addresses you list; copies that were tried, mirrors, data without the people in it; and a monitor that tells you which query to fix, and how.
@@ -1512,11 +1512,28 @@ What for
 
 Make one
 
-Transfers → Mirrors → New mirror, or the Mirrors tab of a database. Choose where the source is — this server, or another MariaDB or MySQL server — then the database, a name, one or more rules — every hour, 6 or 12 hours, every day, every week — and for how many days to keep each state. By default every day at 04:00, kept for 14 days. Admins make mirrors.
+Transfers → Mirrors → New mirror, or the Mirrors tab of a database. Choose where the source is — this server, or another MariaDB or MySQL server — then the database, a name, and when it refreshes. By default every day at 04:00, and each version stays 14 days. Admins make mirrors.
 
 The page lists every mirror with its source, how old its data is, how many versions it keeps and when it refreshes next. Refresh now does not wait for the schedule.
 
 It has its own addresses and users, like any database. Whatever scope a user has, on a mirror it is Read: only Mario writes there. Triggers and events are not copied: a mirror does nothing by itself.
+
+When it refreshes, and how far back you can go
+
+Each refresh leaves a version in the history. A frequency says when, and for how long its versions stay. Below it the form says what comes of it: at what times, how far back you can go, and how many versions that makes.
+
+Refresh itIt asksIt suggests
+Every hourThe minute: at 15, it runs at 00:15, 01:15, 02:15…24 hours: 24 versions
+Every 6 hoursThe first time: from 04:00, also at 10:00, 16:00 and 22:003 days: 12 versions
+Every 12 hoursThe first time: from 04:00, also at 16:007 days: 14 versions
+Every dayThe time14 days: 14 versions
+Every weekThe day and the time2 months: 8 versions
+
+Keep them for hours, days, weeks or months: from 1 hour to 10 years. A month is 30 days. Every version is a whole copy of the database, compressed, so many versions take much disk.
+
+Up to six frequencies together. Every hour for a day, every day for two weeks and every week for two months is a good set: close by, you can choose the hour; far back, the week. When two fall together, one version is made and stays for the longer time. If a version goes before the next one comes, the form warns you.
+
+Times are in the time zone of the server, APP_TIMEZONE. If yours is another one, the form says what time that is where you are.
 
 What a refresh does
 
@@ -1528,11 +1545,11 @@ What a refresh does
 
  Exchanges all the tables in one statement. Nobody ever sees half a copy.
 
- Keeps the copy in the history, for as long as its rule says.
+ Keeps the copy in the history, for as long as its frequency says.
 
 History
 
-Each run keeps its copy. Restore one into the source, or into a new database, or download it. Old ones expire by their rule.
+Each run keeps its copy. Restore one into the source, or into a new database, or download it. Old ones go by themselves, when the time of their frequency is over.
 
 It freezes
 
@@ -2035,7 +2052,7 @@ Into a database of the other server, or a new name if its user can create databa
 
 On repeat
 
-Choose On a schedule and an interval, from one minute to a year. The first run starts at once, and each one does the same over what the last one wrote. One that fails is tried again after 10 and after 30 minutes.
+Choose On a schedule and an interval, from one minute to a year. The first run starts at once, and the time counts from there: with Every day, it runs each day at about that time. Each run does the same over what the last one wrote. One that fails is tried again after 10 and after 30 minutes.
 
 Transfers lists them under Recurring: what goes where, how the last run went, when the next one comes. Edit changes how often, the database on the other side and the options; Pause stops them for a while; Remove leaves both databases as they are.
 
@@ -2143,6 +2160,14 @@ Admins cannot delete themselves or change their own role, so a server always has
 URL: https://mario.web.ap.it/docs/whats-new/
 
 What is in Mario 1.2, 1.1 and 1.0: a MariaDB server with a panel and an API, access by address, copies that are tried, mirrors, anonymization, a monitor that finds N+1 queries, and a server that tunes and updates itself.
+
+1.2.1
+
+ Schedules that say what they do
+When mirrors refresh and backups are made reads as a sentence, and asks only what matters: for every hour, the minute. Below: at what times, how far back you can go, how many versions stay. When it refreshes
+
+ Hours, days, weeks or months
+Keep the copies of every hour for 12 hours, and those of every week for 3 months. The API has keep_hours beside keep_days. Schedule a database backup
 
 1.2.0
 

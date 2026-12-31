@@ -12,7 +12,7 @@ use Illuminate\Support\Carbon;
 /**
  * When a database is copied, how long copies stay here, and the S3 or SFTP place they also go to.
  *
- * @property list<array{every: string, at: string, day?: int, keep_days: int}> $rules
+ * @property list<array{every: string, at: string, day?: int, keep_days: int, keep_hours?: int}> $rules
  * @property bool $enabled
  * @property bool $verify
  * @property int|null $connection_id
