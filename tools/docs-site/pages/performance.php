@@ -4,7 +4,7 @@ return [
     'path' => '/docs/performance/',
     'title' => 'Performance and swap',
     'nav' => 'Performance',
-    'description' => 'How Mario tunes MariaDB by itself: buffer pool, connections, redo log and disk settings from the memory, processors and disk of the server, a safe and a fast profile, and swap that grows and shrinks.',
+    'description' => 'How Mario tunes MariaDB by itself: buffer pool, connections, redo log and disk settings from the memory, processors and disk of the server, a safe and a fast profile, swap that grows and shrinks, and a server where MariaDB comes first.',
     'lead' => 'Out of the box MariaDB is set for a machine with 128 MB to spare. Mario sets it for the one it runs on, again whenever that changes, and shows you what and why.',
     'og' => ['title' => 'Set for {this server}', 'kicker' => 'Docs · Run it'],
     'body' => function () { ?>
@@ -29,6 +29,21 @@ return [
 </ul>
 <p>What can change while MariaDB runs changes at once. For the rest the page says that a restart is due and offers it — a few seconds, and never while a copy or a restore is running. Resize the server and Mario notices within two minutes.</p>
 
+<h2 id="server">The rest of the server</h2>
+<p>A server for a database is more than MariaDB. This is set around it, and the page shows it:</p>
+<?= shot('performance-server', 'The rest of the server on the Performance page: temporary files up to 64 GB, MariaDB first for processor and disk and last to end when memory runs out, libraries renewed at night') ?>
+<?= table(['What', 'How it is', 'Why'], [
+    ['Temporary files', '<code>/var/tmp</code>, up to half of the free disk', 'Ubuntu keeps <code>/tmp</code> in memory: sorting 1.4 million rows took 4.6 GB of it. On the disk it takes none, and a query without an end stops with an error before the disk is full.'],
+    ['Processor and disk', 'MariaDB first, copies last', 'With four copies being compressed, MariaDB keeps more than 80% of its speed. Without the order it kept half.'],
+    ['Short of memory', 'a copy ends first, then the panel, MariaDB last', 'The kernel has to choose something. A worker that ends is started again, and the others go on.'],
+    ['Waiting for a table', '5 minutes', 'An <code>ALTER</code> that waits for a table keeps everybody else out of it. It gives up, instead of waiting for a day.'],
+    ['After a long transaction', 'the disk is given back', 'The undo log is cut when it is larger than 1 GB, less on small disks.'],
+    ['After a restart', '75% of the data in use comes back to memory', 'The first minutes are not the slow ones.'],
+    ['Network', 'full speed after a pause, smaller packets where large ones are lost', 'Applications keep their connections open, some of them through a VPN.'],
+    ['Libraries', 'MariaDB starts again with the new ones at night', 'Between copies, only when a library it uses has changed or a setting waits. It takes a few seconds.'],
+]) ?>
+<p>Measured on a server with 4 processors and 16 GB. Two things that are often advised are not there, because they made it slower: another memory allocator (jemalloc) and the pool of threads.</p>
+
 <h2 id="choices">Your choices</h2>
 <?= table(['Choice', 'Values', 'What it means'], [
     ['Profile', '<strong>Fast</strong>, Safe', 'Fast writes commits to the disk once a second: a crash of the <em>server</em> — not of MariaDB — can lose the last second. Safe waits for the disk at every commit: for payments and orders. Writing is slower.'],
@@ -50,11 +65,13 @@ return [
 <p>A swap file or partition of yours counts, and is never touched. In a container the swap belongs to the host, and Mario leaves it alone.</p>
 
 <h2 id="own">Settings of your own</h2>
-<p>Mario writes <code>/etc/mysql/mariadb.conf.d/90-mario-tuning.cnf</code> again at every change. Yours go in a file that comes after it, which wins and is never touched:</p>
+<p>Mario writes <code>/etc/mysql/mariadb.conf.d/90-mario-tuning.cnf</code> again at every change. Yours go in a file that comes after it, which wins and is never touched. Restart MariaDB after you write it; the page lists what is yours:</p>
 <?= code(<<<'TXT'
 [mariadbd]
 innodb_ft_min_token_size = 2
 long_query_time = 0.5
+# An ALTER waits for a table for an hour, not for 5 minutes.
+lock_wait_timeout = 3600
 TXT, 'ini', '/etc/mysql/mariadb.conf.d/99-local.cnf') ?>
 
 <h2 id="queries">The rest is in the queries</h2>

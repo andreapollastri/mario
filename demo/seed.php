@@ -276,11 +276,12 @@ $say(Problem::query()->count().' problems found');
 DB::table('notifications')->delete();
 
 // --- What the tools of the server would say: this demo has none (demo/mario) ----------------------------
-$tuned = ['innodb_buffer_pool_size' => 5838471168, 'innodb_log_file_size' => 2147483648, 'innodb_flush_log_at_trx_commit' => 2, 'innodb_io_capacity' => 2000, 'innodb_read_io_threads' => 4, 'max_connections' => 380, 'thread_cache_size' => 190, 'table_open_cache' => 4560, 'tmp_table_size' => 134217728, 'sort_buffer_size' => 2097152, 'join_buffer_size' => 1048576, 'aria_pagecache_buffer_size' => 176160768];
+$tuned = ['innodb_buffer_pool_size' => 5838471168, 'innodb_log_file_size' => 2147483648, 'innodb_flush_log_at_trx_commit' => 2, 'innodb_io_capacity' => 2000, 'innodb_read_io_threads' => 4, 'max_connections' => 380, 'thread_cache_size' => 190, 'table_open_cache' => 4560, 'tmp_table_size' => 134217728, 'sort_buffer_size' => 2097152, 'join_buffer_size' => 1048576, 'aria_pagecache_buffer_size' => 176160768, 'tmpdir' => '/var/tmp', 'innodb_max_undo_log_size' => 1024 ** 3, 'innodb_buffer_pool_dump_pct' => 75, 'lock_wait_timeout' => 300];
 $server = [
     'services.mario.tuning.state' => [
         'server' => ['ram' => 8 * 1024 ** 3, 'cpus' => 4, 'disk' => 'nvme', 'data' => (int) Database::query()->sum('size')], 'choices' => ['profile' => 'fast', 'memory' => 'auto', 'connections' => 'auto', 'swap' => 'auto', 'auto' => true],
         'settings' => $tuned, 'running' => $tuned, 'restart_needed' => [], 'swap' => ['total' => 8 * 1024 ** 3, 'used' => 214 * 1024 ** 2, 'files' => [4 * 1024 ** 3, 4 * 1024 ** 3], 'note' => null],
+        'temporary' => ['path' => '/var/tmp', 'memory' => false, 'limit' => 64 * 1024 ** 3], 'ssh' => ['passwords' => false, 'root' => false], 'own' => [],
         'memory_pressure' => 0.2, 'applied_at' => now()->subDays(9)->toIso8601String(), 'checked_at' => now()->toIso8601String(),
     ],
     'services.mario.updates.state' => [

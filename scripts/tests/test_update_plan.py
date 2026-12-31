@@ -197,10 +197,15 @@ class UpdatePlanTest(unittest.TestCase):
         self.install(self.commit("1.1.0", "one"))
         apt = self.root / "etc/apt/apt.conf.d"
         apt.mkdir(parents=True)
-        self.run_updater("system-auto", "on")
+        restarts = self.root / "etc/needrestart/conf.d/mario.conf"
+        # What the installer and every update run: nobody has to press anything for it.
+        self.run_updater("own-updates")
         self.assertIn('Package-Blacklist { "^mariadb-"; }', (apt / "52mario").read_text())
+        self.assertIn("$nrconf{override_rc}{qr(^(mariadb|supervisor)\\.service$)} = 0;", restarts.read_text())
         self.run_updater("system-auto", "off")
-        self.assertFalse((apt / "52mario").exists())
+        self.assertFalse((apt / "52mario").exists() or restarts.exists())
+        self.run_updater("system-auto", "on")
+        self.assertTrue((apt / "52mario").exists() and restarts.exists())
 
     # --- from the panel
 

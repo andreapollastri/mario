@@ -49,6 +49,7 @@ final readonly class Finding
         'only-here' => ['Copies on this server only', 'reliability'],
         'never-proven' => ['Copies never tried', 'reliability'],
         'no-certificate' => ['No TLS certificate', 'security'],
+        'ssh-passwords' => ['SSH with a password', 'security'],
     ];
 
     public const array GROUPS = ['security' => 'Security', 'performance' => 'Performance', 'reliability' => 'Reliability'];

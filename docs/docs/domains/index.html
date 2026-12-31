@@ -39,7 +39,7 @@
 <a class="skip" href="#main">Skip to content</a>
 <header class="site-header">
   <div class="header-in">
-    <a class="brand" href="/" aria-label="Mario — home"><svg class="logo " viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7" class="logo-bg"/><g class="logo-st" transform="translate(6.4 6.4) scale(.8)" fill="none" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.66 3.58 3 8 3s8-1.34 8-3V5"/><path d="M4 12c0 1.66 3.58 3 8 3s8-1.34 8-3"/></g></svg><span>Mario</span><span class="ver">v1.1.1</span></a>
+    <a class="brand" href="/" aria-label="Mario — home"><svg class="logo " viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7" class="logo-bg"/><g class="logo-st" transform="translate(6.4 6.4) scale(.8)" fill="none" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.66 3.58 3 8 3s8-1.34 8-3V5"/><path d="M4 12c0 1.66 3.58 3 8 3s8-1.34 8-3"/></g></svg><span>Mario</span><span class="ver">v1.2.0</span></a>
     <nav class="main-nav" aria-label="Main">
       <a href="/docs/" aria-current="page">Docs</a><a href="/docs/quickstart/">Quickstart</a><a href="/docs/problems/">Monitor</a><a href="/docs/api/">API</a><a href="/docs/whats-new/">What’s new</a>    </nav>
     <div class="header-actions">
@@ -76,6 +76,8 @@
 <figure class="shot"><div class="frame"><div class="frame-bar" aria-hidden="true"><i></i><i></i><i></i><span>panel.example.com/settings/domains</span></div><a href="/img/shots/domains.webp?v=a1f71bf556" data-zoom aria-label="Open the full screenshot: Settings, Domains: the name of the database and of the panel, with the state of their certificates"><img src="/img/shots/domains.webp?v=a1f71bf556" srcset="/img/shots/domains-1080.webp?v=2b1a280ee6 1080w, /img/shots/domains.webp?v=a1f71bf556 2560w" sizes="(max-width: 980px) 100vw, 780px" width="2560" height="2000" alt="Settings, Domains: the name of the database and of the panel, with the state of their certificates" loading="lazy" decoding="async"></a></div></figure>
 <h2 id="names">Two names, or one<a class="anchor" href="#names" aria-label="Link to this section">#</a></h2>
 <p>Applications connect to the first, people open the second; they can be the same. Both point at this server with an <code>A</code> or <code>AAAA</code> record. Behind Cloudflare, the name of the database must be <strong>DNS only</strong>: its proxy does not carry MariaDB.</p>
+<h2 id="page">The page of the database<a class="anchor" href="#page" aria-label="Link to this section">#</a></h2>
+<p>MariaDB is not a website. Whoever opens its name in a browser finds a small page with the host, the port and a link to <a href="/docs/connect/">how to connect</a>. It does not say who may connect, nor where the panel is. When the two names are the same, the panel answers.</p>
 <h2 id="certificate">The certificate of MariaDB<a class="anchor" href="#certificate" aria-label="Link to this section">#</a></h2>
 <p>Caddy asks Let’s Encrypt for both and renews them. Every hour, if the one of the database changed, MariaDB gets it and reads it again without closing a connection. Port 80 must stay reachable for that. The <a href="/docs/problems/#checkup">checkup</a> tells you if it is about to expire.</p>
 <h2 id="move">Move to another name<a class="anchor" href="#move" aria-label="Link to this section">#</a></h2>
@@ -93,7 +95,7 @@
   </main>
   <aside class="toc" aria-label="On this page">
           <h5>On this page</h5>
-      <ul><li class=""><a href="#names">Two names, or one</a></li><li class=""><a href="#certificate">The certificate of MariaDB</a></li><li class=""><a href="#move">Move to another name</a></li><li class=""><a href="#private">On a private network</a></li></ul>
+      <ul><li class=""><a href="#names">Two names, or one</a></li><li class=""><a href="#page">The page of the database</a></li><li class=""><a href="#certificate">The certificate of MariaDB</a></li><li class=""><a href="#move">Move to another name</a></li><li class=""><a href="#private">On a private network</a></li></ul>
         <a class="edit" href="https://github.com/andreapollastri/mario/edit/main/tools/docs-site/pages/domains.php"><svg class="" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>Edit this page</a>
   </aside>
 </div>

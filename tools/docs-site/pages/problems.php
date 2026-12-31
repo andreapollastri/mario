@@ -49,7 +49,7 @@ return [
 <?= table(['About', 'What it looks for'], [
     ['Structure', 'Tables without a primary key; indexes that repeat another, or that nobody used in a week; keys of different types on the two sides of a relation; counters near the end of their type; tables on MyISAM; <code>utf8</code> that cannot hold an emoji; space to take back'],
     ['Data', 'Passwords and tokens in clear, or with MD5 and SHA-1'],
-    ['Access', 'Open to any address, or to a very wide network; without TLS; rights nobody uses; users not seen in 90 days; passwords older than a year, or that are easy to guess; accounts made outside Mario'],
+    ['Access', 'Open to any address, or to a very wide network; without TLS; rights nobody uses; users not seen in 90 days; passwords older than a year, or that are easy to guess; accounts made outside Mario; SSH that lets in with a password'],
     ['Copies', 'None, or too old; only on this server; never tried'],
 ]) ?>
 <?= shot('problems', 'The problems of the shop: SQL injection and N+1 first, each with what was seen and what to do') ?>

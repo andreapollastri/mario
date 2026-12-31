@@ -89,6 +89,9 @@ api() { # api PATH [curl options]
     curl -s --noproxy '*' --cacert "$WORK/ca.pem" --resolve "panel.example.com:443:$IP" -H "Authorization: Bearer $TOKEN" -H 'Accept: application/json' "https://panel.example.com/api$path" "$@"
 }
 is "$(curl -s --noproxy '*' --cacert "$WORK/ca.pem" --resolve "panel.example.com:443:$IP" -o /dev/null -w '%{http_code}' https://panel.example.com/login)" 200 "the panel answers, with a certificate that can be checked"
+site() { curl -s --noproxy '*' --cacert "$WORK/ca.pem" --resolve "$1:443:$IP" "${@:3}" "https://$1$2"; } # site DOMAIN PATH [curl options]
+[[ "$(site db.example.com /)" == *"This server speaks"* ]] && pass "the domain of the database says how to connect" || fail "the page of the database: $(site db.example.com / -i | head -n5)"
+is "$(site db.example.com /index.php -w ' %{http_code}')" "This is a MariaDB server: connect with a MariaDB or MySQL client. 404" "and serves nothing else"
 api /databases/shop -X DELETE >/dev/null; api /db-users/shop_app -X DELETE >/dev/null
 is "$(api /databases -X POST --json '{"name":"shop","access":"none"}' | jq -r .data.name)" shop "a database"
 PASSWORD=$(api /db-users -X POST --json '{"name":"shop_app","databases":{"shop":"write"}}' | jq -r .connection.password)
@@ -110,6 +113,12 @@ is "$(copy)" completed "one of them makes a copy"
 on bash -c 'kill -9 $(supervisorctl pid mario-copies-1)'
 is "$(workers 3)" 3 "a worker that dies is started again"
 is "$(on systemctl is-enabled supervisor)" enabled "and they come back with the server"
+
+step "A server that is there for MariaDB"
+is "$(on mariadb -N -e 'SELECT @@tmpdir, @@max_tmp_total_space_usage < 1e12')" "/var/tmp	1" "temporary files go to the disk, and cannot fill it"
+is "$(on bash -c 'cat /proc/$(supervisorctl pid mario-copies-1)/oom_score_adj; systemctl show supervisor -p OOMPolicy --value' | paste -sd' ' -)" "500 continue" "short of memory, a copy ends before MariaDB, and alone"
+is "$(on jq -c '.restart_needed' /var/lib/mario-tune/state.json)" "[]" "nothing waits for a restart after the installer"
+is "$(on bash -c 'grep -c "mariadb" /etc/apt/apt.conf.d/52mario /etc/needrestart/conf.d/mario.conf | cut -d: -f2 | paste -sd" " -')" "1 1" "Ubuntu's own updates leave MariaDB alone"
 
 step "What the panel asks root for"
 is "$(on bash -c 'cd / && echo "{\"memory\": 30, \"profile\": \"safe\"}" | sudo -u www-data sudo -n /usr/local/bin/mario tune configure >/dev/null 2>&1; mariadb -N -e "SELECT @@innodb_flush_log_at_trx_commit"')" 1 "MariaDB is set another way, without a restart"
@@ -137,6 +146,16 @@ is "$(curl -s --noproxy '*' --cacert "$WORK/ca.pem" --resolve "panel.example.com
 is "$(workers 4)" 4 "the workers are still there"
 is "$(copy)" completed "and still make copies, on the database that was put back"
 
+step "A library of MariaDB is updated"
+mariadb_pid() { on systemctl show mariadb -p MainPID --value; }
+BEFORE=$(mariadb_pid)
+on mario update mariadb >/dev/null 2>&1
+is "$(mariadb_pid)" "$BEFORE" "with nothing new, MariaDB is not restarted"
+on bash -c 'lib=$(realpath $(grep -oE "/[^ ]*libssl[^ ]*" /proc/'"$BEFORE"'/maps | head -n1)); cp -p "$lib" "$lib.new"; mv "$lib.new" "$lib"'
+on mario update mariadb >/dev/null 2>&1
+[ "$(mariadb_pid)" != "$BEFORE" ] || fail "MariaDB still runs with the old library"
+is "$(on bash -c 'grep -c "\.so.*(deleted)" /proc/$(systemctl show mariadb -p MainPID --value)/maps; systemctl is-active mariadb; curl -s -o /dev/null -w "%{http_code}" -k --noproxy "*" --resolve panel.example.com:443:127.0.0.1 https://panel.example.com/up' | paste -sd' ' -)" "0 active 200" "with a new one, it starts again with it"
+
 step "MariaDB is updated"
 OLD=$(on bash -c "apt-cache madison mariadb-server | awk '{print \$3}' | sort -V | uniq | head -n1")
 if [ "$OLD" != "$(on dpkg-query -W -f '${Version}' mariadb-server)" ]; then
@@ -152,6 +171,7 @@ fi
 step "Other domains"
 on bash -c 'echo "127.0.0.1 db.example.org panel.example.org" >> /etc/hosts; mario domains set --database db.example.org --panel panel.example.org' | tail -n1
 is "$(on jq -r '[.status, .certificate.names[0]] | join(" ")' /var/lib/mario-domains/state.json)" "ok db.example.org" "with the new certificate"
+[[ "$(site db.example.org /)" == *"This server speaks"* ]] && pass "and the page of the database" || fail "the page of the database is not on its new domain"
 is "$(on systemctl --failed --no-legend --plain | awk '{print $1}' | paste -sd' ' -)" "" "every service still runs"
 
 step "Everything works."

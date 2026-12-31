@@ -16,6 +16,7 @@ return [
   <li><strong>Passwords</strong> of 28 random characters, kept nowhere but in MariaDB, as hashes.</li>
   <li><strong>Scopes</strong>: a leaked read-only password reads one database, from one address.</li>
   <li><strong>The monitor</strong> tells you about injections, guesses and doors left open. <a href="/docs/problems/#security">More</a></li>
+  <li><strong>The system</strong>: MariaDB cannot write in the system or see the homes, change the clock or make setuid files, and AppArmor keeps it in its own directories. A library with a fix is used from the same night. <a href="/docs/updates/#mariadb">More</a></li>
   <li><strong>Copies elsewhere</strong>, encrypted, that were tried. <a href="/docs/backups/#elsewhere">More</a></li>
 </ol>
 
@@ -42,7 +43,7 @@ return [
 
 <h2 id="you">Left to you</h2>
 <ul>
-  <li><strong>SSH</strong>: keys, not passwords; from your addresses only. Whoever is root there has everything.</li>
+  <li><strong>SSH</strong>: keys, not passwords; from your addresses only. Whoever is root there has everything. The checkup tells you when a password is enough; Mario does not change it, because a mistake there leaves you out.</li>
   <li><strong>Anywhere</strong> as an answer to “who can connect” only while you need it.</li>
   <li><strong>One user for each application</strong>, with the smallest scope that works.</li>
   <li><strong>The password of encrypted copies</strong>, and <code>panel/.env</code>, somewhere that is not this server.</li>

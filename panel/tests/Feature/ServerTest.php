@@ -4,8 +4,10 @@ namespace Tests\Feature;
 
 use App\Models\AuditLog;
 use App\Models\Database;
+use App\Models\Problem;
 use App\Models\Task;
 use App\Models\User;
+use App\Monitor\ServerCheckup;
 use App\Services\MarioFirewall;
 use App\Services\MarioTuning;
 use App\Services\MarioUpdates;
@@ -77,6 +79,9 @@ class ServerTest extends TestCase
         $this->write('tune', self::TUNED);
         $this->get('/monitor/performance')->assertOk()->assertSee('1 setting waits for a restart')->assertSee('innodb_buffer_pool_size')->assertSee('2.50 GB')->assertSee('4.00 GB');
 
+        $this->write('tune', ['restart_needed' => [], 'own' => ['lock_wait_timeout'], 'temporary' => ['path' => '/var/tmp', 'memory' => false, 'limit' => 21474836480], 'settings' => ['tmpdir' => '/var/tmp'] + self::TUNED['settings'], 'running' => ['tmpdir' => '/var/tmp']] + self::TUNED);
+        $this->get('/monitor/performance')->assertOk()->assertDontSee('for a restart of MariaDB:')->assertSee('/var/tmp')->assertSee('up to 20.00 GB')->assertSee('Set by you')->assertSee('MariaDB first');
+
         $this->actingAs(User::factory()->create(['role' => 'member']))->get('/monitor/performance')->assertForbidden();
     }
 
@@ -91,6 +96,17 @@ class ServerTest extends TestCase
         $this->assertSame('safe', AuditLog::query()->where('event', 'engine.tuned')->sole()->properties['profile']);
 
         $this->put('/monitor/performance', ['profile' => 'turbo', 'memory' => '99', 'swap' => 'fixed'])->assertSessionHasErrors(['profile', 'memory', 'swap_size']);
+    }
+
+    public function test_ssh_with_a_password_is_a_problem_until_it_is_not(): void
+    {
+        $this->setUpMariaDb();
+        $open = fn (): array => Problem::query()->where('kind', 'ssh-passwords')->whereNull('resolved_at')->pluck('level')->all();
+        foreach ([[null, []], [['passwords' => true, 'root' => true], ['warning']], [['passwords' => true, 'root' => false], ['info']], [['passwords' => false, 'root' => false], []]] as [$ssh, $levels]) {
+            $this->write('tune', ['ssh' => $ssh] + self::TUNED);
+            app(ServerCheckup::class)->run();
+            $this->assertSame($levels, $open());
+        }
     }
 
     public function test_mariadb_is_not_restarted_under_a_copy(): void

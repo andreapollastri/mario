@@ -39,7 +39,7 @@
 <a class="skip" href="#main">Skip to content</a>
 <header class="site-header">
   <div class="header-in">
-    <a class="brand" href="/" aria-label="Mario — home"><svg class="logo " viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7" class="logo-bg"/><g class="logo-st" transform="translate(6.4 6.4) scale(.8)" fill="none" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.66 3.58 3 8 3s8-1.34 8-3V5"/><path d="M4 12c0 1.66 3.58 3 8 3s8-1.34 8-3"/></g></svg><span>Mario</span><span class="ver">v1.1.1</span></a>
+    <a class="brand" href="/" aria-label="Mario — home"><svg class="logo " viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7" class="logo-bg"/><g class="logo-st" transform="translate(6.4 6.4) scale(.8)" fill="none" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.66 3.58 3 8 3s8-1.34 8-3V5"/><path d="M4 12c0 1.66 3.58 3 8 3s8-1.34 8-3"/></g></svg><span>Mario</span><span class="ver">v1.2.0</span></a>
     <nav class="main-nav" aria-label="Main">
       <a href="/docs/" aria-current="page">Docs</a><a href="/docs/quickstart/">Quickstart</a><a href="/docs/problems/">Monitor</a><a href="/docs/api/">API</a><a href="/docs/whats-new/">What’s new</a>    </nav>
     <div class="header-actions">
@@ -81,6 +81,7 @@
   <li><strong>Passwords</strong> of 28 random characters, kept nowhere but in MariaDB, as hashes.</li>
   <li><strong>Scopes</strong>: a leaked read-only password reads one database, from one address.</li>
   <li><strong>The monitor</strong> tells you about injections, guesses and doors left open. <a href="/docs/problems/#security">More</a></li>
+  <li><strong>The system</strong>: MariaDB cannot write in the system or see the homes, change the clock or make setuid files, and AppArmor keeps it in its own directories. A library with a fix is used from the same night. <a href="/docs/updates/#mariadb">More</a></li>
   <li><strong>Copies elsewhere</strong>, encrypted, that were tried. <a href="/docs/backups/#elsewhere">More</a></li>
 </ol>
 <h2 id="panel">The panel<a class="anchor" href="#panel" aria-label="Link to this section">#</a></h2>
@@ -103,7 +104,7 @@
 <p>A dump is a program in SQL. Uploaded and imported ones are read line by line, without the statements that name other databases or accounts, and loaded by an account that can touch one database only. The same goes for a restore test.</p>
 <h2 id="you">Left to you<a class="anchor" href="#you" aria-label="Link to this section">#</a></h2>
 <ul>
-  <li><strong>SSH</strong>: keys, not passwords; from your addresses only. Whoever is root there has everything.</li>
+  <li><strong>SSH</strong>: keys, not passwords; from your addresses only. Whoever is root there has everything. The checkup tells you when a password is enough; Mario does not change it, because a mistake there leaves you out.</li>
   <li><strong>Anywhere</strong> as an answer to “who can connect” only while you need it.</li>
   <li><strong>One user for each application</strong>, with the smallest scope that works.</li>
   <li><strong>The password of encrypted copies</strong>, and <code>panel/.env</code>, somewhere that is not this server.</li>
