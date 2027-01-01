@@ -43,7 +43,7 @@ TXT, 'bash') ?>
 <p>The second one also forgets the data. Ports taken? <code>MARIO_DEMO_PORT=8099 MARIO_DEMO_DB_PORT=13307 demo/up.sh</code>.</p>
 
 <h2 id="develop">Work on Mario</h2>
-<p>The panel is a Laravel application with no build step: PHP 8.5, Composer, and CSS and JavaScript as they are. The tests need a MariaDB they can fill and empty:</p>
+<p>The panel is a Laravel application with no build step: PHP 8.5 or 8.6, Composer, and CSS and JavaScript as they are. The tests need a MariaDB they can fill and empty:</p>
 <?= code(<<<'TXT'
 cd panel
 composer install

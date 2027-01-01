@@ -11,6 +11,7 @@ return [
 <h2 id="v1-2-2">1.2.2</h2>
 <div class="defs">
   <dl><dt>A patched dependency</dt><dd><code>spomky-labs/cbor-php</code> 3.5.2, which reads what a passkey sends at sign-in, for an advisory of December.</dd></dl>
+  <dl><dt>Ready for PHP 8.6</dt><dd>The panel is tested on 8.5 and 8.6. Your server stays on Ubuntu’s own PHP.</dd></dl>
 </div>
 
 <h2 id="v1-2-1">1.2.1</h2>

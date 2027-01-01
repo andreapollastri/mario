@@ -1477,7 +1477,7 @@ The second one also forgets the data. Ports taken? MARIO_DEMO_PORT=8099 MARIO_DE
 
 Work on Mario
 
-The panel is a Laravel application with no build step: PHP 8.5, Composer, and CSS and JavaScript as they are. The tests need a MariaDB they can fill and empty:
+The panel is a Laravel application with no build step: PHP 8.5 or 8.6, Composer, and CSS and JavaScript as they are. The tests need a MariaDB they can fill and empty:
 
 Terminal
 cd panel
@@ -2165,6 +2165,9 @@ What is in Mario 1.2, 1.1 and 1.0: a MariaDB server with a panel and an API, acc
 
  A patched dependency
 spomky-labs/cbor-php 3.5.2, which reads what a passkey sends at sign-in, for an advisory of December.
+
+ Ready for PHP 8.6
+The panel is tested on 8.5 and 8.6. Your server stays on Ubuntu’s own PHP.
 
 1.2.1
 

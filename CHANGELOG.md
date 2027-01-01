@@ -4,11 +4,15 @@ All notable changes to Mario. Versions follow the release tags; servers on the s
 
 ## 1.2.2
 
-A security update of one package of the panel.
+A security update of one package of the panel, which is ready for PHP 8.6.
 
 ### Security
 
 - **`spomky-labs/cbor-php` 3.5.2**: it reads what a passkey sends at sign-in, and the version before had a known vulnerability (the advisory is public).
+
+### PHP
+
+- The panel runs on PHP 8.6 too: its tests pass on 8.5 and 8.6. Your server does not change: PHP is Ubuntu's own, 8.5, with its updates.
 
 ## 1.2.1
 

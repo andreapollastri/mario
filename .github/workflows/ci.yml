@@ -14,9 +14,16 @@ concurrency:
 
 jobs:
   panel:
-    name: Panel
+    name: Panel (PHP ${{ matrix.php }})
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    # 8.5 is what Ubuntu 26.04 gives to a server.
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ['8.5', '8.6']
+    env:
+      MARIO_TEST_PHP: ${{ matrix.php }}
     steps:
       - uses: actions/checkout@v7
       - name: Style, OpenAPI and tests, against a real MariaDB

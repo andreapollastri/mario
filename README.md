@@ -124,7 +124,7 @@ Then open <http://127.0.0.1:8098> and sign in as `demo@mario.test` with `mario-d
 
 | Where | What |
 |---|---|
-| `panel/` | The panel and the API: Laravel 13, PHP 8.5, no JavaScript build |
+| `panel/` | The panel and the API: Laravel 13, PHP 8.5 (Ubuntu's) or 8.6, no JavaScript build |
 | `scripts/` | The installer, the `mario` command and its tools, their tests |
 | `config/` | What is written on the server: MariaDB, PHP-FPM, cron, sudo, systemd |
 | `demo/` | The local demo, and the script that takes the screenshots |
