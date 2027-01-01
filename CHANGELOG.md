@@ -2,6 +2,14 @@
 
 All notable changes to Mario. Versions follow the release tags; servers on the stable channel install them at night.
 
+## 1.2.2
+
+A security update of one package of the panel.
+
+### Security
+
+- **`spomky-labs/cbor-php` 3.5.2**: it reads what a passkey sends at sign-in, and the version before had a known vulnerability (the advisory is public).
+
 ## 1.2.1
 
 When a mirror refreshes, when a backup is made, and how long each version stays: now the page says it.

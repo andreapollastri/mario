@@ -1,4 +1,4 @@
-# Mario 1.2.1 — the documentation
+# Mario 1.2.2 — the documentation
 
 Source: https://mario.web.ap.it/
 
@@ -912,7 +912,7 @@ URL: https://mario.web.ap.it/
 
 Turn an Ubuntu server into a MariaDB server you can hand out: databases and users by IP address, tested backups to S3 and SFTP, mirrors, anonymized copies, a monitor that finds N+1 queries, automatic tuning and updates. Open source.
 
-v1.2.1New: change values right in the rows of a table
+v1.2.2New: change values right in the rows of a table
  Your own MariaDBthat looks after itself.
 
  Mario turns an Ubuntu server into a database server you can hand out: databases and users from a clean panel or an API, open only to the addresses you list; copies that were tried, mirrors, data without the people in it; and a monitor that tells you which query to fix, and how.
@@ -2160,6 +2160,11 @@ Admins cannot delete themselves or change their own role, so a server always has
 URL: https://mario.web.ap.it/docs/whats-new/
 
 What is in Mario 1.2, 1.1 and 1.0: a MariaDB server with a panel and an API, access by address, copies that are tried, mirrors, anonymization, a monitor that finds N+1 queries, and a server that tunes and updates itself.
+
+1.2.2
+
+ A patched dependency
+spomky-labs/cbor-php 3.5.2, which reads what a passkey sends at sign-in, for an advisory of December.
 
 1.2.1
 

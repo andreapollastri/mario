@@ -8,6 +8,11 @@ return [
     'og' => ['title' => 'Mario {1.2}', 'kicker' => 'Docs · Start'],
     'body' => function () { ?>
 
+<h2 id="v1-2-2">1.2.2</h2>
+<div class="defs">
+  <dl><dt>A patched dependency</dt><dd><code>spomky-labs/cbor-php</code> 3.5.2, which reads what a passkey sends at sign-in, for an advisory of December.</dd></dl>
+</div>
+
 <h2 id="v1-2-1">1.2.1</h2>
 <div class="defs">
   <dl><dt>Schedules that say what they do</dt><dd>When mirrors refresh and backups are made reads as a sentence, and asks only what matters: for every hour, the minute. Below: at what times, how far back you can go, how many versions stay. <a href="/docs/mirrors/#when">When it refreshes</a></dd></dl>

@@ -156,7 +156,7 @@ $ld = [
       <div><h4>Project</h4><ul><li><a href="<?= REPO ?>">GitHub</a></li><li><a href="<?= REPO ?>/blob/main/CHANGELOG.md">Changelog</a></li><li><a href="<?= REPO ?>/releases">Releases</a></li><li><a href="<?= REPO ?>/issues">Issues</a></li></ul></div>
     </div>
     <p class="footer-note">An independent project, not affiliated with or endorsed by MariaDB plc or the MariaDB Foundation. MariaDB is a trademark of its owners. Mario installs <a href="https://mariadb.org/">MariaDB Server</a> (GPLv2) from Ubuntu’s archive, as it is.</p>
-    <div class="footer-bottom"><span>© 2026 Andrea Pollastri · MIT License</span><span><a href="/llms.txt">llms.txt</a> · <a href="/sitemap.xml">Sitemap</a></span></div>
+    <div class="footer-bottom"><span>© 2027 Andrea Pollastri · MIT License</span><span><a href="/llms.txt">llms.txt</a> · <a href="/sitemap.xml">Sitemap</a></span></div>
   </div>
 </footer>
 
